@@ -1,0 +1,47 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Un libro leído, registrado a mano.
+model Book {
+  id               String     @id @default(uuid()) @db.Uuid
+  title            String
+  authors          String[]
+  firstPublishYear Int?       @map("first_publish_year")
+  /// Descripción o sinopsis.
+  description      String?
+  /// Notas personales: lo que el usuario quiera apuntar del libro.
+  notes            String?
+  pages            Int?
+  /// Año en que el usuario leyó el libro. Null si no recuerda cuándo.
+  /// Puede ser anterior al año en que lo añadió (libros leídos hace tiempo).
+  readYear         Int?       @map("read_year")
+  /// Género, elegido de la lista configurable. Null si no tiene.
+  genreId          Int?       @map("genre_id")
+  genre            Genre?     @relation(fields: [genreId], references: [id], onDelete: SetNull)
+  /// Portada subida por el usuario (ya reducida en el navegador). Se sirve en /book/{id}/cover.
+  coverImage       Bytes?     @map("cover_image")
+  coverImageType   String?    @map("cover_image_type")
+  addedAt          DateTime   @default(now()) @map("added_at") @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([addedAt(sort: Desc)])
+  @@index([genreId])
+  @@map("books")
+}
+
+/// Género literario. La lista se gestiona en Ajustes; al borrar uno, sus
+/// libros quedan sin género.
+model Genre {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  books     Book[]
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("genres")
+}

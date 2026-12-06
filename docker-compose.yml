@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: book_app
+      POSTGRES_PASSWORD: book_app
+      POSTGRES_DB: book_app
+      TZ: America/Mexico_City
+    # 5435 en el host: 5432 suele estar ocupado, 5433 es de my-expenses y 5434 de music-app.
+    ports:
+      - "5435:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U book_app -d book_app"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:
