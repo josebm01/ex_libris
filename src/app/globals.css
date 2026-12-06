@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+/* ---- Bookshelf ------------------------------------------------------------
+   Each grid row is a fixed height: room for the books, then a board. The
+   boards and the shadow they cast on the row below are a repeating gradient,
+   so they span the full width even when the last row isn't full. */
+.bookshelf {
+  --book-w: 92px; /* widest book; covers are 2:3 */
+  --row: 168px; /* space above each board, books included */
+  --board: 14px;
+  --wood-light: #b07b47;
+  --wood: #8a5a32;
+  --wood-dark: #5e3c20;
+
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--book-w) * 0.8), 1fr));
+  grid-auto-rows: calc(var(--row) + var(--board));
+  column-gap: 0.75rem;
+  padding-inline: 1rem;
+  border: 10px solid var(--wood-dark);
+  border-bottom-width: 0;
+  border-radius: 6px;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgb(0 0 0 / 0.45) 0,
+      transparent 18px,
+      transparent var(--row),
+      var(--wood-light) var(--row),
+      var(--wood-light) calc(var(--row) + 3px),
+      var(--wood) calc(var(--row) + 3px),
+      var(--wood-dark) calc(var(--row) + var(--board))
+    ),
+    linear-gradient(to right, #2a1c12, #3d2a1b 50%, #2a1c12);
+  box-shadow: 0 12px 24px -12px rgb(0 0 0 / 0.5);
+}
+
+@media (min-width: 640px) {
+  .bookshelf {
+    --book-w: 112px;
+    --row: 200px;
+    column-gap: 1.25rem;
+    padding-inline: 1.5rem;
+  }
+}
+
+/* Books stand on top of the board, not in front of it. */
+.bookshelf > li {
+  padding-bottom: var(--board);
+}
+
+/* Each book sits on the board with a spine highlight and a cast shadow. */
+.shelf-book {
+  position: relative;
+  overflow: hidden;
+  border-radius: 2px 4px 4px 2px;
+  box-shadow:
+    3px 0 6px rgb(0 0 0 / 0.45),
+    0 -1px 0 rgb(255 255 255 / 0.06) inset;
+}
+
+.shelf-book::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to right,
+    rgb(0 0 0 / 0.35) 0,
+    rgb(255 255 255 / 0.18) 3px,
+    rgb(0 0 0 / 0.1) 7px,
+    transparent 12px
+  );
+}
+
+.group:focus-visible .shelf-book {
+  outline: 2px solid #fbbf24;
+  outline-offset: 2px;
+}

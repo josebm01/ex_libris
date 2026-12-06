@@ -1,0 +1,78 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { Bookshelf } from "@/components/bookshelf";
+import { EmptyLibrary } from "@/components/empty-library";
+import { LibrarySummary } from "@/components/library-summary";
+import { getCollection } from "@/lib/collection";
+import { getLibraryStats } from "@/lib/stats";
+
+const RECENT = 6;
+
+export default function HomePage() {
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Tus lecturas</h1>
+          <p className="mt-1 text-stone-600 dark:text-stone-400">
+            Un resumen de los libros que has leído.
+          </p>
+        </div>
+        <Link
+          href="/book/new"
+          className="shrink-0 self-start rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 sm:self-auto dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300"
+        >
+          + Añadir libro
+        </Link>
+      </div>
+      <Suspense fallback={<StatsSkeleton />}>
+        <Stats />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Stats() {
+  const books = await getCollection();
+  if (books.length === 0) return <EmptyLibrary />;
+
+  // getCollection() already opted into dynamic rendering, so `now` is per request.
+  const stats = getLibraryStats(books, new Date());
+  return (
+    <div className="flex flex-col gap-10">
+      <LibrarySummary stats={stats} />
+      <section aria-labelledby="recent-title" className="flex flex-col gap-4">
+        <div className="flex items-baseline justify-between gap-4">
+          <h2 id="recent-title" className="text-xl font-bold tracking-tight">
+            Últimos añadidos
+          </h2>
+          <Link
+            href="/library"
+            className="text-sm font-medium text-stone-600 hover:text-stone-900 hover:underline dark:text-stone-400 dark:hover:text-stone-100"
+          >
+            Ver biblioteca →
+          </Link>
+        </div>
+        {/* getCollection() returns the most recent first. */}
+        <Bookshelf books={books.slice(0, RECENT)} />
+      </section>
+    </div>
+  );
+}
+
+function StatsSkeleton() {
+  return (
+    <div className="flex animate-pulse flex-col gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="h-28 rounded-lg bg-stone-200 dark:bg-stone-800" />
+        ))}
+      </div>
+      <div className="h-56 rounded-lg bg-stone-200 dark:bg-stone-800" />
+      <div className="grid gap-3 lg:grid-cols-3">
+        <div className="h-36 rounded-lg bg-stone-200 lg:col-span-2 dark:bg-stone-800" />
+        <div className="h-36 rounded-lg bg-stone-200 dark:bg-stone-800" />
+      </div>
+    </div>
+  );
+}
