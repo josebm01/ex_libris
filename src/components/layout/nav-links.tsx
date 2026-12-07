@@ -11,11 +11,11 @@ const linkClass = (active: boolean) =>
   }`;
 
 type Props = {
-  /** Badge with the number of saved books, rendered on the server. */
+  /** Insignia con el número de libros guardados, renderizada en el servidor. */
   count: React.ReactNode;
 };
 
-/** Links without active state, used as the Suspense fallback. */
+/** Enlaces sin estado activo, usados como fallback de Suspense. */
 export function StaticNavLinks({ count }: Props) {
   return (
     <>

@@ -183,7 +183,7 @@ function GenreRow({ genre }: { genre: GenreWithCount }) {
   );
 }
 
-/** Runs an action, turning a network or server failure into an error result. */
+/** Ejecuta una acción y convierte un fallo de red o del servidor en un resultado de error. */
 async function run(action: () => Promise<GenreResult>): Promise<GenreResult> {
   try {
     return await action();

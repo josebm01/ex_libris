@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { getCollectionCount } from "@/lib/collection";
-import { NavLinks, StaticNavLinks } from "./nav-links";
+import { NavLinks, StaticNavLinks } from "@/components/layout/nav-links";
 
 async function CollectionCount() {
   const count = await getCollectionCount();
@@ -29,7 +29,7 @@ export function SiteHeader() {
           <span className="hidden sm:inline">Ex Libris</span>
         </Link>
         <nav className="flex items-center gap-1">
-          {/* usePathname suspends on /book/[id] (unknown param at build time). */}
+          {/* usePathname se suspende en /book/[id] (parámetro desconocido al compilar). */}
           <Suspense fallback={<StaticNavLinks count={count} />}>
             <NavLinks count={count} />
           </Suspense>
