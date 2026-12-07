@@ -4,9 +4,9 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   redirects: async () => [
-    // The collection is now the library.
+    // La colección ahora es la biblioteca.
     { source: "/collection", destination: "/library", permanent: true },
-    // Book ids used to be "custom-<uuid>"; now they're the bare uuid.
+    // Los ids de libro antes eran "custom-<uuid>"; ahora son solo el uuid.
     {
       source: "/book/custom-:id/:rest*",
       destination: "/book/:id/:rest*",
