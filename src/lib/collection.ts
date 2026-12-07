@@ -5,7 +5,7 @@ import { isBookId } from "./book-id";
 import { prisma } from "./prisma";
 import type { Book, Genre, GenreWithCount } from "./types";
 
-/** Every column except the cover bytes, which are served by /book/[id]/cover. */
+/** Todas las columnas menos los bytes de la portada, que sirve /book/[id]/cover. */
 const bookSelect = {
   id: true,
   title: true,
@@ -15,6 +15,7 @@ const bookSelect = {
   notes: true,
   pages: true,
   readYear: true,
+  rating: true,
   genre: { select: { id: true, name: true } },
   coverImageType: true,
   addedAt: true,
@@ -30,13 +31,35 @@ type BookRow = {
   notes: string | null;
   pages: number | null;
   readYear: number | null;
+  rating: number | null;
   genre: Genre | null;
   coverImageType: string | null;
   addedAt: Date;
   updatedAt: Date;
 };
 
-function toBook(row: BookRow): Book {
+/** Clave de autor (ver authorKey) → código de país, para los autores que lo tienen. */
+type CountriesByKey = Map<string, string>;
+
+/** Los países conocidos de los autores dados, o de todos si no se indican. */
+async function getCountriesByKey(names?: string[]): Promise<CountriesByKey> {
+  if (names?.length === 0) return new Map();
+  const rows = await prisma.author.findMany({
+    where: {
+      country: { not: null },
+      ...(names ? { key: { in: names.map(authorKey) } } : {}),
+    },
+    select: { key: true, country: true },
+  });
+  return new Map(rows.map((r) => [r.key, r.country!]));
+}
+
+function toBook(row: BookRow, countries: CountriesByKey): Book {
+  const authorCountries: Record<string, string> = {};
+  for (const name of row.authors) {
+    const country = countries.get(authorKey(name));
+    if (country) authorCountries[name] = country;
+  }
   return {
     id: row.id,
     title: row.title,
@@ -45,26 +68,31 @@ function toBook(row: BookRow): Book {
     description: row.description,
     notes: row.notes,
     pages: row.pages,
-    // Versioned URL so the browser can cache the image until it changes.
+    // URL con versión para que el navegador guarde la imagen en caché hasta que cambie.
     coverImage: row.coverImageType
       ? `/book/${row.id}/cover?v=${row.updatedAt.getTime()}`
       : null,
     addedAt: row.addedAt.toISOString(),
     readYear: row.readYear,
+    rating: row.rating,
+    authorCountries,
     genre: row.genre,
   };
 }
 
-// The collection changes on every request, so it's never prerendered:
-// `connection()` keeps the queries out of the build.
+// La colección cambia en cada petición, así que nunca se prerenderiza:
+// `connection()` deja las consultas fuera del build.
 
 export async function getCollection(): Promise<Book[]> {
   await connection();
-  const rows = await prisma.book.findMany({
-    select: bookSelect,
-    orderBy: { addedAt: "desc" },
-  });
-  return rows.map(toBook);
+  const [rows, countries] = await Promise.all([
+    prisma.book.findMany({
+      select: bookSelect,
+      orderBy: { addedAt: "desc" },
+    }),
+    getCountriesByKey(),
+  ]);
+  return rows.map((row) => toBook(row, countries));
 }
 
 export async function getCollectionBook(id: string): Promise<Book | null> {
@@ -74,7 +102,8 @@ export async function getCollectionBook(id: string): Promise<Book | null> {
     where: { id },
     select: bookSelect,
   });
-  return row ? toBook(row) : null;
+  if (!row) return null;
+  return toBook(row, await getCountriesByKey(row.authors));
 }
 
 export async function getCollectionCount(): Promise<number> {
@@ -84,14 +113,14 @@ export async function getCollectionCount(): Promise<number> {
 
 const byName = (a: Genre, b: Genre) => a.name.localeCompare(b.name, "es");
 
-/** The configurable genres, alphabetically. */
+/** Los géneros configurables, en orden alfabético. */
 export async function getGenres(): Promise<Genre[]> {
   await connection();
   const genres = await prisma.genre.findMany({ select: { id: true, name: true } });
   return genres.sort(byName);
 }
 
-/** The genres with how many books use each, for Ajustes. */
+/** Los géneros con cuántos libros usa cada uno, para Ajustes. */
 export async function getGenresWithCounts(): Promise<GenreWithCount[]> {
   await connection();
   const genres = await prisma.genre.findMany({
@@ -103,9 +132,9 @@ export async function getGenresWithCounts(): Promise<GenreWithCount[]> {
 }
 
 /**
- * Every author in the library, once each and alphabetically: the suggestions
- * in the book form. Spelling variants (case, accents) count once, keeping
- * the spelling used first.
+ * Todos los autores de la biblioteca, una vez cada uno y en orden alfabético:
+ * las sugerencias del formulario. Las variantes de escritura (mayúsculas,
+ * acentos) cuentan una vez, con la forma que se usó primero.
  */
 export async function getAuthors(): Promise<string[]> {
   await connection();
@@ -123,7 +152,16 @@ export async function getAuthors(): Promise<string[]> {
   return [...byKey.values()].sort((a, b) => a.localeCompare(b, "es"));
 }
 
-/** The current year, read at request time. */
+/**
+ * El país de cada autor que lo tiene, por clave de autor (ver authorKey):
+ * el formulario rellena el país de un autor al elegirlo.
+ */
+export async function getAuthorCountries(): Promise<Record<string, string>> {
+  await connection();
+  return Object.fromEntries(await getCountriesByKey());
+}
+
+/** El año actual, leído en el momento de la petición. */
 export async function getCurrentYear(): Promise<number> {
   await connection();
   return new Date().getFullYear();

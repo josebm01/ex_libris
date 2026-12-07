@@ -2,7 +2,7 @@ import "server-only";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
 
-// One instance in dev: Next's hot reload re-evaluates modules and would open new connections.
+// Una sola instancia en desarrollo: la recarga en caliente de Next vuelve a evaluar los módulos y abriría conexiones nuevas.
 const globalForPrisma = globalThis as typeof globalThis & {
   prisma?: PrismaClient;
 };

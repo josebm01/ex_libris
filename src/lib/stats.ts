@@ -3,9 +3,9 @@ import type { Book } from "./types";
 export type MonthCount = {
   /** "2026-12" */
   key: string;
-  /** Short month name, e.g. "dic". */
+  /** Nombre corto del mes, p. ej. "dic". */
   label: string;
-  /** Full label for tooltips and the table view, e.g. "diciembre de 2026". */
+  /** Etiqueta completa para tooltips y la vista de tabla, p. ej. "diciembre de 2026". */
   fullLabel: string;
   count: number;
 };
@@ -14,37 +14,46 @@ export type NamedCount = { name: string; count: number };
 
 export type LibraryStats = {
   total: number;
-  /** Books read this year (by `readYear`, not by when they were added). */
+  /** Libros leídos este año (según `readYear`, no según cuándo se añadieron). */
   thisYear: number;
   thisMonth: number;
   year: number;
-  /** Months elapsed this year, including the current one (1–12). */
+  /** Meses transcurridos este año, incluido el actual (1–12). */
   monthsThisYear: number;
   authorCount: number;
   topAuthors: NamedCount[];
-  /** Sum of pages over the books that have them. */
+  /** Suma de páginas de los libros que las tienen. */
   pages: number;
   booksWithPages: number;
   oldestYear: number | null;
   newestYear: number | null;
   /**
-   * Books read per month over the last 12 months, oldest first. Only the
-   * year is stored, so a book counts in the month it was added, and only if
-   * it was read that same year.
+   * Libros leídos por mes en los últimos 12 meses, del más antiguo al más
+   * reciente. Solo se guarda el año, así que un libro cuenta en el mes en que
+   * se añadió, y solo si se leyó ese mismo año.
    */
   monthly: MonthCount[];
-  /** Books per year read, most recent first; null year = doesn't remember. */
+  /** Libros por año de lectura, el más reciente primero; año null = no recuerda. */
   readYears: { year: number | null; count: number }[];
-  /** Books per decade of first publication, oldest first. */
+  /** Libros por década de primera publicación, la más antigua primero. */
   decades: NamedCount[];
-  /** Books per genre, most read first; null name = without a genre. */
+  /** Libros por género, el más leído primero; nombre null = sin género. */
   genres: { name: string | null; count: number }[];
+  /** Libros por calificación, 5 estrellas primero; null = sin calificar. */
+  ratings: { stars: number | null; count: number }[];
+  /** Calificación media de los libros calificados; null si no hay ninguno. */
+  averageRating: number | null;
+  /**
+   * Libros por país del autor, el más leído primero; null = ningún autor con
+   * país. Un libro de autores de dos países cuenta en ambos.
+   */
+  countries: { code: string | null; count: number }[];
 };
 
 const monthKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
-/** Summary of the collection. `now` must come after a dynamic API call. */
+/** Resumen de la colección. `now` debe obtenerse después de una API dinámica. */
 export function getLibraryStats(
   books: Book[],
   now: Date,
@@ -52,7 +61,7 @@ export function getLibraryStats(
   const year = now.getFullYear();
   const currentMonth = monthKey(now);
 
-  // Last 12 months, oldest first.
+  // Últimos 12 meses, el más antiguo primero.
   const monthly: MonthCount[] = Array.from({ length: 12 }, (_, i) => {
     const d = new Date(year, now.getMonth() - 11 + i, 1);
     return {
@@ -68,6 +77,10 @@ export function getLibraryStats(
   const decades = new Map<number, number>();
   const readYears = new Map<number | null, number>();
   const genres = new Map<string | null, number>();
+  const ratings = new Map<number | null, number>();
+  const countries = new Map<string | null, number>();
+  let ratingSum = 0;
+  let rated = 0;
   let thisYear = 0;
   let thisMonth = 0;
   let pages = 0;
@@ -82,8 +95,18 @@ export function getLibraryStats(
     genres.set(genre, (genres.get(genre) ?? 0) + 1);
     if (book.readYear === year) thisYear++;
 
-    // Books read in an earlier year (or unknown) don't count for the month
-    // they were added in.
+    ratings.set(book.rating, (ratings.get(book.rating) ?? 0) + 1);
+    if (book.rating) {
+      ratingSum += book.rating;
+      rated++;
+    }
+
+    const codes = new Set<string | null>(Object.values(book.authorCountries));
+    if (codes.size === 0) codes.add(null);
+    for (const code of codes) countries.set(code, (countries.get(code) ?? 0) + 1);
+
+    // Los libros leídos en un año anterior (o desconocido) no cuentan en el
+    // mes en que se añadieron.
     if (book.readYear === added.getFullYear()) {
       const key = monthKey(added);
       if (key === currentMonth) thisMonth++;
@@ -91,7 +114,7 @@ export function getLibraryStats(
       if (i !== undefined) monthly[i].count++;
     }
 
-    // Group spelling variants ("García Márquez" / "garcia marquez").
+    // Agrupa variantes de escritura ("García Márquez" / "garcia marquez").
     for (const name of new Set(book.authors)) {
       const id = name
         .normalize("NFD")
@@ -143,5 +166,12 @@ export function getLibraryStats(
     genres: [...genres.entries()]
       .sort(([a, x], [b, y]) => y - x || (a ?? "").localeCompare(b ?? "", "es"))
       .map(([name, count]) => ({ name, count })),
+    ratings: [...ratings.entries()]
+      .sort(([a], [b]) => (b ?? -Infinity) - (a ?? -Infinity))
+      .map(([stars, count]) => ({ stars, count })),
+    averageRating: rated > 0 ? ratingSum / rated : null,
+    countries: [...countries.entries()]
+      .sort(([a, x], [b, y]) => y - x || (a ?? "").localeCompare(b ?? ""))
+      .map(([code, count]) => ({ code, count })),
   };
 }

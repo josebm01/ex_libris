@@ -1,11 +1,11 @@
-/** Collapses repeated spaces: "Gabriel  García " → "Gabriel García". */
+/** Quita espacios repetidos: "Gabriel  García " → "Gabriel García". */
 export function cleanAuthor(name: string): string {
   return name.trim().replace(/\s+/g, " ");
 }
 
 /**
- * Comparison key for an author, ignoring case and accents, so "defreds" and
- * "Defreds", or "Garcia" and "García", count as the same author.
+ * Clave para comparar autores sin importar mayúsculas ni acentos, así
+ * "defreds" y "Defreds", o "Garcia" y "García", cuentan como el mismo autor.
  */
 export function authorKey(name: string): string {
   return cleanAuthor(name)

@@ -1,7 +1,7 @@
-/** Earliest year offered when choosing when a book was read. */
+/** Primer año que se ofrece al elegir cuándo se leyó un libro. */
 export const MIN_READ_YEAR = 2005;
 
-/** Years to choose from, most recent first. */
+/** Años para elegir, el más reciente primero. */
 export function readYearChoices(currentYear: number): number[] {
   return Array.from(
     { length: currentYear - MIN_READ_YEAR + 1 },

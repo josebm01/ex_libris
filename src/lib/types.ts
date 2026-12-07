@@ -1,28 +1,35 @@
-/** A genre from the configurable list (Ajustes). */
+/** Un género de la lista configurable (Ajustes). */
 export type Genre = { id: number; name: string };
 
 export type GenreWithCount = Genre & { bookCount: number };
 
-/** A book in the library (a row of the `books` table, without the cover bytes). */
+/** Un libro de la biblioteca (una fila de la tabla `books`, sin los bytes de la portada). */
 export type Book = {
   /** UUID. */
   id: string;
   title: string;
   authors: string[];
   firstPublishYear: number | null;
-  /** URL of the uploaded cover (/book/{id}/cover), or null if it has none. */
+  /** URL de la portada subida (/book/{id}/cover), o null si no tiene. */
   coverImage: string | null;
   description: string | null;
   notes: string | null;
   pages: number | null;
-  /** Year the user read it; null if they don't remember. */
+  /** Año en que el usuario lo leyó; null si no lo recuerda. */
   readYear: number | null;
+  /** De 1 a 5 estrellas; null si no está calificado. */
+  rating: number | null;
+  /**
+   * País (ISO 3166-1 alfa-2) de cada autor que lo tiene, por el nombre tal
+   * como aparece en `authors`.
+   */
+  authorCountries: Record<string, string>;
   genre: Genre | null;
-  /** ISO date of when it was added. */
+  /** Fecha ISO de cuándo se añadió. */
   addedAt: string;
 };
 
-/** What the user fills in to add or edit a book. */
+/** Lo que el usuario llena para añadir o editar un libro. */
 export type BookInput = {
   title: string;
   authors: string[];
@@ -31,7 +38,14 @@ export type BookInput = {
   description: string | null;
   notes: string | null;
   readYear: number | null;
+  /** De 1 a 5 estrellas; null si no está calificado. */
+  rating: number | null;
+  /**
+   * Código de país de cada autor, por nombre de autor; null lo borra. El país
+   * es del autor, así que aplica a todos sus libros.
+   */
+  authorCountries: Record<string, string | null>;
   genreId: number | null;
-  /** A new cover as a data URL, null to remove it, undefined to keep it. */
+  /** Una portada nueva como data URL, null para quitarla, undefined para conservarla. */
   coverImage?: string | null;
 };

@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { MAX_GENRE_NAME } from "./genre";
 import { prisma } from "./prisma";
 
-// Server Actions are public endpoints: never trust what the browser sends.
+// Las Server Actions son endpoints públicos: nunca confíes en lo que manda el navegador.
 
 export type GenreResult = { ok: true } | { ok: false; error: string };
 
@@ -14,7 +14,7 @@ function cleanName(value: unknown): string | null {
   return name ? name.slice(0, MAX_GENRE_NAME) : null;
 }
 
-/** Another genre already named like this, ignoring case. */
+/** Otro género que ya se llama así, sin importar mayúsculas. */
 async function nameTaken(name: string, exceptId?: number) {
   const other = await prisma.genre.findFirst({
     where: {
@@ -53,7 +53,7 @@ export async function renameGenre(
   return { ok: true };
 }
 
-/** Deletes a genre. Its books stay, without a genre (ON DELETE SET NULL). */
+/** Elimina un género. Sus libros se quedan, sin género (ON DELETE SET NULL). */
 export async function deleteGenre(id: number): Promise<GenreResult> {
   if (!Number.isInteger(id)) return { ok: false, error: "Género inválido." };
   await prisma.genre.deleteMany({ where: { id } });
