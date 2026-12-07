@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { BookForm, BookFormSkeleton } from "@/components/book-form";
-import { MissingBook } from "@/components/book-detail";
+import { BookForm, BookFormSkeleton } from "@/components/book-form/book-form";
+import { MissingBook } from "@/components/book/book-detail";
 import {
+  getAuthorCountries,
   getAuthors,
   getCollectionBook,
   getCurrentYear,
@@ -37,12 +38,14 @@ async function EditBookFormForParams({
   params: PageProps<"/book/[id]/edit">["params"];
 }) {
   const { id } = await params;
-  const [book, currentYear, genres, authors] = await Promise.all([
-    getCollectionBook(id),
-    getCurrentYear(),
-    getGenres(),
-    getAuthors(),
-  ]);
+  const [book, currentYear, genres, authors, authorCountries] =
+    await Promise.all([
+      getCollectionBook(id),
+      getCurrentYear(),
+      getGenres(),
+      getAuthors(),
+      getAuthorCountries(),
+    ]);
   if (!book) return <MissingBook />;
   return (
     <BookForm
@@ -51,6 +54,7 @@ async function EditBookFormForParams({
       currentYear={currentYear}
       genres={genres}
       authors={authors}
+      authorCountries={authorCountries}
     />
   );
 }

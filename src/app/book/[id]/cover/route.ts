@@ -1,6 +1,6 @@
 import { getCover } from "@/lib/collection";
 
-/** Serves the cover the user uploaded for a custom book. */
+/** Sirve la portada que el usuario subió para un libro personalizado. */
 export async function GET(_request: Request, ctx: RouteContext<"/book/[id]/cover">) {
   const { id } = await ctx.params;
   const cover = await getCover(id);
@@ -9,7 +9,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/book/[id]/cover
   return new Response(cover.data, {
     headers: {
       "Content-Type": cover.type,
-      // The URL carries ?v=<updatedAt>, so a new cover gets a new URL.
+      // La URL lleva ?v=<updatedAt>, así que una portada nueva tiene una URL nueva.
       "Cache-Control": "private, max-age=31536000, immutable",
     },
   });

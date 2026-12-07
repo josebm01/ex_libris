@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { EmptyLibrary } from "@/components/empty-library";
-import { LibraryView } from "@/components/library-view";
-import { getCollection } from "@/lib/collection";
+import { EmptyLibrary } from "@/components/library/empty-library";
+import { LibraryView, type LibraryLayout } from "@/components/library/library-view";
+import { getCollection, getCurrentYear } from "@/lib/collection";
 
 export const metadata: Metadata = { title: "Biblioteca" };
 
-export default function LibraryPage() {
+export default function LibraryPage({ searchParams }: PageProps<"/library">) {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -25,23 +25,53 @@ export default function LibraryPage() {
         </Link>
       </div>
       <Suspense fallback={<ShelfSkeleton />}>
-        <Library />
+        <Library searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function Library() {
-  const books = await getCollection();
+async function Library({
+  searchParams,
+}: {
+  searchParams: PageProps<"/library">["searchParams"];
+}) {
+
+  const [books, currentYear, { view, vista, year }] = await Promise.all([
+    getCollection(),
+    getCurrentYear(),
+    searchParams,
+  ]);
+
   if (books.length === 0) return <EmptyLibrary />;
-  return <LibraryView books={books} />;
+
+  // ?vista=lomos fue la primera forma: los enlaces viejos aún abren los lomos.
+  const layout: LibraryLayout =
+    view === "spines" || vista === "lomos"
+      ? "spines"
+      : view === "list"
+        ? "list"
+        : "covers";
+
+  // ?year=2026 o ?year=none (sin año de lectura); cualquier otra cosa, todos.
+  const readYear =
+    year === "none" || (typeof year === "string" && /^\d{4}$/.test(year)) ? year : "";
+
+  return (
+    <LibraryView
+      books={books}
+      currentYear={currentYear}
+      initialLayout={layout}
+      initialReadYear={readYear}
+    />
+  );
 }
 
 function ShelfSkeleton() {
   return (
     <div className="flex animate-pulse flex-col gap-6">
       <div className="h-8 rounded-md bg-stone-200 dark:bg-stone-800" />
-      <div className="h-[428px] rounded-md bg-stone-200 dark:bg-stone-800" />
+      <div className="h-107 rounded-md bg-stone-200 dark:bg-stone-800" />
     </div>
   );
 }

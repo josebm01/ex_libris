@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Bookshelf } from "@/components/bookshelf";
-import { EmptyLibrary } from "@/components/empty-library";
-import { LibrarySummary } from "@/components/library-summary";
+import { Bookshelf } from "@/components/library/bookshelf";
+import { EmptyLibrary } from "@/components/library/empty-library";
+import { LibrarySummary } from "@/components/stats/library-summary";
 import { getCollection } from "@/lib/collection";
 import { getLibraryStats } from "@/lib/stats";
 
@@ -34,9 +34,10 @@ export default function HomePage() {
 
 async function Stats() {
   const books = await getCollection();
+
   if (books.length === 0) return <EmptyLibrary />;
 
-  // getCollection() already opted into dynamic rendering, so `now` is per request.
+  // getCollection() ya optó por el renderizado dinámico, así que `now` es por solicitud.
   const stats = getLibraryStats(books, new Date());
   return (
     <div className="flex flex-col gap-10">
@@ -53,7 +54,7 @@ async function Stats() {
             Ver biblioteca →
           </Link>
         </div>
-        {/* getCollection() returns the most recent first. */}
+        {/* getCollection() devuelve primero los más recientes. */}
         <Bookshelf books={books.slice(0, RECENT)} />
       </section>
     </div>
@@ -64,9 +65,11 @@ function StatsSkeleton() {
   return (
     <div className="flex animate-pulse flex-col gap-3">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="h-28 rounded-lg bg-stone-200 dark:bg-stone-800" />
-        ))}
+        {
+          Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="h-28 rounded-lg bg-stone-200 dark:bg-stone-800" />
+          ))
+        }
       </div>
       <div className="h-56 rounded-lg bg-stone-200 dark:bg-stone-800" />
       <div className="grid gap-3 lg:grid-cols-3">

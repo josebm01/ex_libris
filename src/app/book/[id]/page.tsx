@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { BookDetail } from "@/components/book-detail";
+import { BookDetail } from "@/components/book/book-detail";
 import { getCollectionBook } from "@/lib/collection";
 
 export async function generateMetadata({

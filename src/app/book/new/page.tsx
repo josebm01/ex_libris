@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { BookForm, BookFormSkeleton } from "@/components/book-form";
-import { getAuthors, getCurrentYear, getGenres } from "@/lib/collection";
+import { BookForm, BookFormSkeleton } from "@/components/book-form/book-form";
+import {
+  getAuthorCountries,
+  getAuthors,
+  getCurrentYear,
+  getGenres,
+} from "@/lib/collection";
 
 export const metadata: Metadata = { title: "Añadir libro" };
 
@@ -22,10 +27,18 @@ export default function NewBookPage() {
 }
 
 async function NewBookForm() {
-  const [currentYear, genres, authors] = await Promise.all([
+  const [currentYear, genres, authors, authorCountries] = await Promise.all([
     getCurrentYear(),
     getGenres(),
     getAuthors(),
+    getAuthorCountries(),
   ]);
-  return <BookForm currentYear={currentYear} genres={genres} authors={authors} />;
+  return (
+    <BookForm
+      currentYear={currentYear}
+      genres={genres}
+      authors={authors}
+      authorCountries={authorCountries}
+    />
+  );
 }
