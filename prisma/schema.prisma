@@ -21,6 +21,8 @@ model Book {
   /// Año en que el usuario leyó el libro. Null si no recuerda cuándo.
   /// Puede ser anterior al año en que lo añadió (libros leídos hace tiempo).
   readYear         Int?       @map("read_year")
+  /// Calificación del usuario, de 1 a 5 estrellas. Null si no lo ha calificado.
+  rating           Int?
   /// Género, elegido de la lista configurable. Null si no tiene.
   genreId          Int?       @map("genre_id")
   genre            Genre?     @relation(fields: [genreId], references: [id], onDelete: SetNull)
@@ -44,4 +46,19 @@ model Genre {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@map("genres")
+}
+
+/// Datos de un autor que no dependen del libro, como su país. Los libros
+/// guardan los autores por nombre (`books.authors`); esta tabla los enlaza
+/// por `key`, el nombre sin mayúsculas ni acentos (ver authorKey), así que
+/// "García Márquez" y "garcia marquez" comparten país.
+model Author {
+  key       String   @id
+  /// Nombre tal como se escribió la última vez que se guardó.
+  name      String
+  /// Código ISO 3166-1 alfa-2 ("CO", "MX"…). Null si no se sabe.
+  country   String?  @db.Char(2)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("authors")
 }
