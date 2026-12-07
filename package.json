@@ -12,7 +12,8 @@
     "db:down": "docker compose down",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
-    "db:psql": "docker compose exec db psql -U book_app -d book_app"
+    "db:psql": "docker compose exec db psql -U book_app -d book_app",
+    "map:build": "node scripts/build-world-map.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
@@ -27,10 +28,14 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "d3-geo": "^3.1.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
+    "i18n-iso-countries": "^7.14.0",
     "prisma": "^7.10.1",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "topojson-client": "^3.1.0",
+    "typescript": "^5",
+    "world-atlas": "^2.0.2"
   }
 }
