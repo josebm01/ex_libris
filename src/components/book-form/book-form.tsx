@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState, useTransition } from "react";
+import { authorKey } from "@/lib/authors";
 import { saveBook } from "@/lib/collection-actions";
 import { readYearChoices } from "@/lib/read-year";
 import type { Book, Genre } from "@/lib/types";
-import { AuthorsInput } from "./authors-input";
-import { BookCover } from "./book-cover";
+import { AuthorsInput } from "@/components/book-form/authors-input";
+import { BookCover } from "@/components/book/book-cover";
+import { CountryInput } from "@/components/book-form/country-input";
+import { StarRating } from "@/components/ui/star-rating";
 
-// Keep covers small: they're stored in the database and sent through a Server Action.
+// Portadas pequeñas: se guardan en la base de datos y se envían por una Server Action.
 const COVER_MAX_WIDTH = 400;
 const COVER_MAX_HEIGHT = 600;
 
@@ -25,7 +28,7 @@ async function resizeCover(file: File): Promise<string> {
   canvas.height = Math.round(bitmap.height * scale);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas 2D no disponible");
-  // JPEG has no transparency: paint a white background for PNGs.
+  // JPEG no tiene transparencia: pinta un fondo blanco para los PNG.
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
@@ -43,20 +46,23 @@ const inputClass =
 const labelClass = "mb-1 block text-sm font-medium";
 
 type Props = {
-  /** The book to edit. Omit to add a new one. */
+  /** El libro a editar. Omítelo para añadir uno nuevo. */
   book?: Book;
   currentYear: number;
-  /** The configurable genres to choose from. */
+  /** Los géneros configurables entre los que elegir. */
   genres: Genre[];
-  /** Authors already in the library, suggested in the authors field. */
+  /** Autores que ya están en la biblioteca, sugeridos en el campo de autores. */
   authors: string[];
+  /** País conocido de cada autor, indexado por clave de autor (ver authorKey). */
+  authorCountries: Record<string, string>;
 };
 
 /**
- * With Cache Components, Next.js hides the page on navigation instead of
- * unmounting it, so a saved form would reappear with its old values. After a
- * successful save, remount the form when the page is hidden: the next visit
- * starts fresh, while an unsaved draft is still kept.
+ * Con Cache Components, Next.js oculta la página al navegar en vez de
+ * desmontarla, así que un formulario guardado reaparecería con sus valores
+ * anteriores. Tras guardar con éxito, vuelve a montar el formulario cuando la
+ * página se oculta: la próxima visita empieza de cero, y un borrador sin
+ * guardar se sigue conservando.
  */
 export function BookForm(props: Props) {
   const [formKey, setFormKey] = useState(0);
@@ -87,13 +93,18 @@ function BookFormFields({
   currentYear,
   genres,
   authors,
+  authorCountries,
   onSaved,
 }: Props & { onSaved: () => void }) {
   const router = useRouter();
   const [title, setTitle] = useState(book?.title ?? "");
-  // What the cover shows: the saved cover URL or a freshly resized data URL.
+  const [selectedAuthors, setSelectedAuthors] = useState(book?.authors ?? []);
+  // País por clave de autor: al elegir un autor conocido se completa su país.
+  const [countries, setCountries] = useState(authorCountries);
+  const [rating, setRating] = useState(book?.rating ?? null);
+  // Lo que muestra la portada: la URL de la portada guardada o un data URL recién redimensionado.
   const [coverImage, setCoverImage] = useState(book?.coverImage ?? null);
-  // undefined: keep the saved cover; null: remove it; string: new cover.
+  // undefined: conserva la portada guardada; null: la quita; string: portada nueva.
   const [coverChange, setCoverChange] = useState<string | null | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -110,7 +121,7 @@ function BookFormFields({
     } catch {
       setError("No pudimos leer esa imagen. Prueba con un JPG o PNG.");
     }
-    // Allow choosing the same file again after removing it.
+    // Permite elegir de nuevo el mismo archivo después de quitarlo.
     input.value = "";
   }
 
@@ -123,12 +134,18 @@ function BookFormFields({
       return;
     }
 
+    const bookAuthors = data
+      .getAll("authors")
+      .map((a) => String(a).trim())
+      .filter(Boolean);
     const input = {
       title: cleanTitle,
-      authors: data
-        .getAll("authors")
-        .map((a) => String(a).trim())
-        .filter(Boolean),
+      authors: bookAuthors,
+      authorCountries: Object.fromEntries(
+        // "" es "Sin especificar": borra el país.
+        bookAuthors.map((a) => [a, countries[authorKey(a)] || null]),
+      ),
+      rating: positiveInt(data.get("rating")),
       firstPublishYear: positiveInt(data.get("year")),
       pages: positiveInt(data.get("pages")),
       description: String(data.get("description") ?? "").trim() || null,
@@ -217,7 +234,40 @@ function BookFormFields({
             name="authors"
             suggestions={authors}
             defaultValue={book?.authors}
+            onChange={setSelectedAuthors}
           />
+          {selectedAuthors.length > 0 && (
+            <div className="mt-3 flex flex-col gap-2">
+              {selectedAuthors.map((author, i) => {
+                const key = authorKey(author);
+                return (
+                  <div
+                    key={key}
+                    className="grid grid-cols-[minmax(0,1fr)_minmax(0,15rem)] items-center gap-3"
+                  >
+                    <label
+                      htmlFor={`country-${i}`}
+                      className="truncate text-sm text-stone-600 dark:text-stone-400"
+                      title={author}
+                    >
+                      País de {author}
+                    </label>
+                    <CountryInput
+                      id={`country-${i}`}
+                      value={countries[key] || null}
+                      onChange={(code) =>
+                        // "" (no una clave ausente) para que al guardar se borre.
+                        setCountries({ ...countries, [key]: code ?? "" })
+                      }
+                    />
+                  </div>
+                );
+              })}
+              <p className="text-xs text-stone-500">
+                El país se guarda en el autor: aplica a todos sus libros.
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-4">
@@ -286,7 +336,7 @@ function BookFormFields({
           <select
             id="readYear"
             name="readYear"
-            // New books default to this year.
+            // Los libros nuevos usan este año por defecto.
             defaultValue={book ? (book.readYear ?? "") : currentYear}
             className={inputClass}
           >
@@ -302,6 +352,19 @@ function BookFormFields({
             Los libros leídos en otros años no cuentan en las estadísticas de
             este año.
           </p>
+        </div>
+
+        <div>
+          <p className={labelClass}>
+            Calificación{" "}
+            <span className="font-normal text-stone-500">(opcional)</span>
+          </p>
+          <StarRating
+            name="rating"
+            value={rating}
+            onChange={setRating}
+            size="lg"
+          />
         </div>
 
         <div>
@@ -366,7 +429,7 @@ function BookFormFields({
 export function BookFormSkeleton() {
   return (
     <div className="grid animate-pulse gap-8 md:grid-cols-[220px_1fr]">
-      <div className="mx-auto aspect-[2/3] w-40 rounded-md bg-stone-200 md:w-full dark:bg-stone-800" />
+      <div className="mx-auto aspect-2/3 w-40 rounded-md bg-stone-200 md:w-full dark:bg-stone-800" />
       <div className="flex flex-col gap-5">
         {[0, 1, 2].map((i) => (
           <div key={i} className="h-14 rounded bg-stone-200 dark:bg-stone-800" />

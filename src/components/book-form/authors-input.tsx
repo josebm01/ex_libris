@@ -6,35 +6,44 @@ import { authorKey, cleanAuthor } from "@/lib/authors";
 type Option = { name: string; isNew: boolean };
 
 type Props = {
-  /** id of the text input, for the form's <label>. */
+  /** id del campo de texto, para el <label> del formulario. */
   id: string;
-  /** Form field name: each author is submitted as its own value. */
+  /** Nombre del campo del formulario: cada autor se envía como un valor aparte. */
   name: string;
-  /** Authors already in the library, offered as suggestions. */
+  /** Autores que ya están en la biblioteca, ofrecidos como sugerencias. */
   suggestions: string[];
   defaultValue?: string[];
+  /** Se llama con los autores elegidos cada vez que se añade o quita uno. */
+  onChange?: (authors: string[]) => void;
 };
 
 /**
- * Picks one or more authors. Suggests the authors already in the library so
- * they don't need retyping; a name that isn't there is added as a new author.
+ * Elige uno o más autores. Sugiere los autores que ya están en la biblioteca
+ * para no tener que reescribirlos; un nombre que no esté se añade como autor
+ * nuevo.
  */
-export function AuthorsInput({ id, name, suggestions, defaultValue = [] }: Props) {
+export function AuthorsInput({
+  id,
+  name,
+  suggestions,
+  defaultValue = [],
+  onChange,
+}: Props) {
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const [selected, setSelected] = useState(defaultValue);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  // Highlighted option; -1 when none.
+  // Opción resaltada; -1 si no hay ninguna.
   const [active, setActive] = useState(-1);
 
   const selectedKeys = new Set(selected.map(authorKey));
   const q = authorKey(query);
   const matches = suggestions
     .filter((a) => !selectedKeys.has(authorKey(a)) && authorKey(a).includes(q))
-    // Names that start with what was typed first; sort is stable, so the
-    // rest stay alphabetical.
+    // Primero los nombres que empiezan con lo escrito; sort es estable, así
+    // que el resto queda en orden alfabético.
     .sort(
       (a, b) =>
         Number(!authorKey(a).startsWith(q)) - Number(!authorKey(b).startsWith(q)),
@@ -53,7 +62,7 @@ export function AuthorsInput({ id, name, suggestions, defaultValue = [] }: Props
       ?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
-  /** Adds authors, reusing the library's spelling for one it already has. */
+  /** Añade autores, reutilizando la grafía de la biblioteca si ya lo tiene. */
   function add(names: string[]) {
     const next = [...selected];
     const keys = new Set(next.map(authorKey));
@@ -64,17 +73,22 @@ export function AuthorsInput({ id, name, suggestions, defaultValue = [] }: Props
       keys.add(key);
       next.push(suggestions.find((a) => authorKey(a) === key) ?? clean);
     }
-    setSelected(next);
+    select(next);
     setQuery("");
     setActive(-1);
   }
 
   function remove(author: string) {
-    setSelected(selected.filter((a) => a !== author));
+    select(selected.filter((a) => a !== author));
+  }
+
+  function select(next: string[]) {
+    setSelected(next);
+    onChange?.(next);
   }
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
-    // A comma finishes an author: typing "Ana, " or pasting "Ana, Luis".
+    // Una coma termina un autor: al escribir "Ana, " o pegar "Ana, Luis".
     const parts = e.target.value.split(",");
     const rest = parts.pop() ?? "";
     if (parts.length > 0) add(parts);
@@ -95,7 +109,7 @@ export function AuthorsInput({ id, name, suggestions, defaultValue = [] }: Props
         setActive((i) => Math.max(i - 1, q ? 0 : -1));
         break;
       case "Enter": {
-        // Enter adds an author; with nothing typed it submits the form.
+        // Enter añade un autor; si no hay nada escrito, envía el formulario.
         const option = expanded ? options[active] : undefined;
         if (option) {
           e.preventDefault();
@@ -146,7 +160,7 @@ export function AuthorsInput({ id, name, suggestions, defaultValue = [] }: Props
         <input
           ref={inputRef}
           id={id}
-          // Submitted too, in case the form is sent before the author is added.
+          // También se envía, por si el formulario se manda antes de añadir el autor.
           name={name}
           value={query}
           onChange={handleChange}
@@ -187,7 +201,7 @@ export function AuthorsInput({ id, name, suggestions, defaultValue = [] }: Props
             data-index={i}
             role="option"
             aria-selected={i === active}
-            // Keep focus in the input, so blur doesn't add the typed text first.
+            // Mantiene el foco en el campo, para que blur no añada antes el texto escrito.
             onMouseDown={(e) => e.preventDefault()}
             onMouseEnter={() => setActive(i)}
             onClick={() => add([option.name])}

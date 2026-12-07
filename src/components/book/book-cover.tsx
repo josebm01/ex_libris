@@ -1,7 +1,7 @@
 import Image from "next/image";
 
 type Props = {
-  /** URL of the uploaded cover (/book/{id}/cover) or a data URL while editing. */
+  /** URL de la portada subida (/book/{id}/cover) o un data URL mientras se edita. */
   coverImage: string | null;
   title: string;
   className?: string;
@@ -13,7 +13,7 @@ export function BookCover({ coverImage, title, className = "" }: Props) {
       className={`relative aspect-[2/3] w-full overflow-hidden rounded-md bg-stone-200 shadow-sm dark:bg-stone-800 ${className}`}
     >
       {coverImage ? (
-        // Covers are already resized when uploaded: serve them as they are.
+        // Las portadas ya se redimensionan al subirlas: se sirven tal cual.
         <Image
           src={coverImage}
           alt={`Portada de ${title}`}

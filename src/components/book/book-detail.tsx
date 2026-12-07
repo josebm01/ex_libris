@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { getCollectionBook, getCurrentYear } from "@/lib/collection";
-import { BookCover } from "./book-cover";
-import { DeleteBookButton } from "./delete-book-button";
-import { ReadYearSelect } from "./read-year-select";
+import { countryFlag, countryName } from "@/lib/countries";
+import { BookCover } from "@/components/book/book-cover";
+import { BookRating } from "@/components/book/book-rating";
+import { DeleteBookButton } from "@/components/book/delete-book-button";
+import { ReadYearSelect } from "@/components/book/read-year-select";
 
 export async function BookDetail({ id }: { id: string }) {
   const [book, currentYear] = await Promise.all([
@@ -53,8 +55,27 @@ export async function BookDetail({ id }: { id: string }) {
             {book.title}
           </h1>
           <p className="mt-2 text-lg text-stone-700 dark:text-stone-300">
-            {book.authors.length ? book.authors.join(", ") : "Autor desconocido"}
+            {book.authors.length === 0
+              ? "Autor desconocido"
+              : book.authors.map((author, i) => {
+                  const country = book.authorCountries[author];
+                  return (
+                    <span key={author}>
+                      {i > 0 && ", "}
+                      {author}
+                      {country && (
+                        <span className="ml-1.5 text-base text-stone-500">
+                          <span aria-hidden>{countryFlag(country)} </span>
+                          {countryName(country)}
+                        </span>
+                      )}
+                    </span>
+                  );
+                })}
           </p>
+          <div className="mt-3">
+            <BookRating bookId={book.id} rating={book.rating} />
+          </div>
         </header>
 
         {facts.length > 0 && (

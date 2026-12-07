@@ -12,7 +12,7 @@ type Props = {
   disabled?: boolean;
 };
 
-/** Changes the year a saved book was read. Saves on change. */
+/** Cambia el año en que se leyó un libro guardado. Guarda al cambiar. */
 export function ReadYearSelect({
   bookId,
   readYear,
