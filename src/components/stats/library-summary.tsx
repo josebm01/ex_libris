@@ -1,3 +1,7 @@
+import Link from "next/link";
+import { countryFlag, countryName } from "@/lib/countries";
+import { ratingStars } from "@/lib/rating";
+import { AuthorMap } from "@/components/stats/author-map";
 import type { LibraryStats, MonthCount, NamedCount } from "@/lib/stats";
 
 const fmt = (n: number) => n.toLocaleString("es");
@@ -26,6 +30,7 @@ export function LibrarySummary({ stats }: { stats: LibraryStats }) {
         <StatTile
           label={`Leídos en ${stats.year}`}
           value={fmt(stats.thisYear)}
+          href={`/library?year=${stats.year}`}
           detail={
             stats.thisMonth > 0
               ? `+${fmt(stats.thisMonth)} este mes · ${(stats.thisYear / stats.monthsThisYear).toLocaleString("es", { maximumFractionDigits: 1 })} al mes`
@@ -88,6 +93,24 @@ export function LibrarySummary({ stats }: { stats: LibraryStats }) {
           items={foldDecades(stats.decades)}
           empty="Sin años de publicación."
         />
+        <MeterList
+          title={
+            stats.averageRating === null
+              ? "Por calificación"
+              : `Por calificación · media ${stats.averageRating.toLocaleString("es", { maximumFractionDigits: 1 })} ★`
+          }
+          items={stats.ratings.map((r) => ({
+            name: r.stars === null ? "Sin calificar" : ratingStars(r.stars),
+            count: r.count,
+          }))}
+          empty="Sin calificaciones."
+        />
+        <MeterList
+          title="Por país del autor"
+          items={foldCountries(stats.countries)}
+          empty="Sin países."
+        />
+        <AuthorMap countries={stats.countries} className="lg:col-span-2" />
       </div>
     </section>
   );
@@ -97,19 +120,35 @@ function StatTile({
   label,
   value,
   detail,
+  href,
 }: {
   label: string;
   value: string;
   detail: string;
+  /** Si lo tiene, la tarjeta entera lleva a esos libros. */
+  href?: string;
 }) {
-  return (
-    <div className={card}>
-      <p className="text-sm text-stone-600 dark:text-stone-400">{label}</p>
+  const content = (
+    <>
+      <p className="flex items-center justify-between gap-2 text-sm text-stone-600 dark:text-stone-400">
+        {label}
+        {href && <span aria-hidden>→</span>}
+      </p>
       <p className="mt-1 text-3xl font-semibold tracking-tight">{value}</p>
       <p className="mt-1 truncate text-xs text-stone-500" title={detail}>
         {detail}
       </p>
-    </div>
+    </>
+  );
+  return href ? (
+    <Link
+      href={href}
+      className={`${card} block outline-none hover:border-stone-400 focus-visible:ring-2 focus-visible:ring-amber-400 dark:hover:border-stone-600`}
+    >
+      {content}
+    </Link>
+  ) : (
+    <div className={card}>{content}</div>
   );
 }
 
@@ -122,7 +161,7 @@ function MonthlyChart({
 }) {
   const max = Math.max(1, ...months.map((m) => m.count));
   const total = months.reduce((sum, m) => sum + m.count, 0);
-  // Label only the peak month; the tooltip and the table carry the rest.
+  // Solo se etiqueta el mes con más libros; el tooltip y la tabla muestran el resto.
   const peak = months.reduce((best, m) => (m.count > best.count ? m : best));
 
   return (
@@ -231,7 +270,7 @@ function MeterList({
   );
 }
 
-/** The most read genres, the rest folded into "Otros", no genre last. */
+/** Los géneros más leídos, el resto agrupado en "Otros", sin género al final. */
 function foldGenres(
   genres: { name: string | null; count: number }[],
   keep = 5,
@@ -247,7 +286,7 @@ function foldGenres(
   return rows;
 }
 
-/** The most recent years, older ones folded into one row, unknown last. */
+/** Los años más recientes, los anteriores agrupados en una fila, desconocido al final. */
 function foldReadYears(
   years: { year: number | null; count: number }[],
   keep = 4,
@@ -268,7 +307,28 @@ function foldReadYears(
   return rows;
 }
 
-/** Keeps the list short: the oldest decades fold into one row. */
+/** Los países más leídos, el resto agrupado en "Otros", desconocido al final. */
+function foldCountries(
+  countries: { code: string | null; count: number }[],
+  keep = 5,
+): NamedCount[] {
+  const known = countries.filter((c) => c.code !== null);
+  const none = countries.find((c) => c.code === null);
+  const rows: NamedCount[] = known
+    .slice(0, keep)
+    .map((c) => ({
+      name: `${countryFlag(c.code!)} ${countryName(c.code!)}`,
+      count: c.count,
+    }));
+  const rest = known.slice(keep);
+  if (rest.length > 0) {
+    rows.push({ name: "Otros", count: rest.reduce((sum, c) => sum + c.count, 0) });
+  }
+  if (none) rows.push({ name: "Sin país", count: none.count });
+  return rows;
+}
+
+/** Mantiene la lista corta: las décadas más antiguas se agrupan en una fila. */
 function foldDecades(decades: NamedCount[], keep = 5): NamedCount[] {
   if (decades.length <= keep + 1) return decades;
   const older = decades.slice(0, decades.length - keep);
