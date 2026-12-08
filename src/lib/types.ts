@@ -1,9 +1,14 @@
+import type { PartialDate, ReadingStatus } from "./reading-date";
+
 /** Un género de la lista configurable (Ajustes). */
 export type Genre = { id: number; name: string };
 
 export type GenreWithCount = Genre & { bookCount: number };
 
-/** Un libro de la biblioteca (una fila de la tabla `books`, sin los bytes de la portada). */
+/**
+ * Un libro de la biblioteca o de la lista "Por leer" (una fila de la tabla
+ * `books`, sin los bytes de la portada).
+ */
 export type Book = {
   /** UUID. */
   id: string;
@@ -15,8 +20,11 @@ export type Book = {
   description: string | null;
   notes: string | null;
   pages: number | null;
-  /** Año en que el usuario lo leyó; null si no lo recuerda. */
-  readYear: number | null;
+  status: ReadingStatus;
+  /** Cuándo lo empezó; null si no lo sabe o si todavía no lo empieza. */
+  startedOn: PartialDate | null;
+  /** Cuándo lo terminó; null si no lo recuerda o si todavía lo está leyendo. */
+  finishedOn: PartialDate | null;
   /** De 1 a 5 estrellas; null si no está calificado. */
   rating: number | null;
   /**
@@ -37,7 +45,10 @@ export type BookInput = {
   pages: number | null;
   description: string | null;
   notes: string | null;
-  readYear: number | null;
+  status: ReadingStatus;
+  startedOn: PartialDate | null;
+  /** Se ignora si `status` no es "read". */
+  finishedOn: PartialDate | null;
   /** De 1 a 5 estrellas; null si no está calificado. */
   rating: number | null;
   /**

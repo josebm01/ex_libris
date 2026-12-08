@@ -1,14 +1,27 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { requireUser } from "./auth";
 import { authorKey, cleanAuthor } from "./authors";
 import { isBookId } from "./book-id";
 import { isCountryCode } from "./countries";
 import { prisma } from "./prisma";
-import { MIN_READ_YEAR } from "./read-year";
+import {
+  MIN_READ_YEAR,
+  comparePartialDates,
+  daysBetween,
+  fromDbDate,
+  isValidPartialDate,
+  precisionOf,
+  toDbDate,
+  type PartialDate,
+  type ReadingStatus,
+} from "./reading-date";
 import type { BookInput } from "./types";
 
 // Las Server Actions son endpoints públicos: nunca confíes en lo que manda el navegador.
+// Cada acción empieza con requireUser() y solo toca filas de ese usuario: un
+// id de otro usuario se trata igual que uno que no existe.
 
 const MAX_TITLE = 300;
 const MAX_AUTHOR = 200;
@@ -46,19 +59,53 @@ function authors(value: unknown): string[] {
   return [...byKey.values()].slice(0, MAX_AUTHORS);
 }
 
-/** Un año entre MIN_READ_YEAR y el actual, o null ("no recuerdo"). */
-function readYear(value: unknown): number | null {
-  const max = new Date().getFullYear();
-  if (value === null) return null;
-  if (
-    typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= MIN_READ_YEAR &&
-    value <= max
-  ) {
-    return value;
+/** Un dato del navegador que no se puede guardar; el mensaje es para el usuario. */
+class InvalidInput extends Error {}
+
+/** Hoy en UTC. El navegador manda su fecha local, que puede ir un día antes o después. */
+function utcToday(): PartialDate {
+  const now = new Date();
+  return {
+    year: now.getUTCFullYear(),
+    month: now.getUTCMonth() + 1,
+    day: now.getUTCDate(),
+  };
+}
+
+/**
+ * Una fecha de lectura (completa o parcial) desde MIN_READ_YEAR hasta hoy, o
+ * null ("no lo sé"). Se admite un día de más por la zona horaria del usuario.
+ */
+function readingDate(value: unknown, what: string): PartialDate | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "object" && !Array.isArray(value)) {
+    const { year, month = null, day = null } = value as Record<string, unknown>;
+    const date = { year, month, day } as PartialDate;
+    if (
+      typeof year === "number" &&
+      year >= MIN_READ_YEAR &&
+      isValidPartialDate(date)
+    ) {
+      // Una fecha parcial cuenta desde su primer día: "este mes" vale.
+      if (daysBetween(utcToday(), date) > 1) {
+        throw new InvalidInput(`La fecha ${what} no puede ser futura.`);
+      }
+      return date;
+    }
   }
-  throw new Error("Año de lectura inválido");
+  throw new InvalidInput(`La fecha ${what} no es válida.`);
+}
+
+function readingStatus(value: unknown): ReadingStatus {
+  if (value === "want" || value === "reading" || value === "read") return value;
+  throw new InvalidInput("El estado de lectura no es válido.");
+}
+
+/** Las columnas de una fecha de lectura: la fecha y su precisión, o ambas null. */
+function dateColumns(date: PartialDate | null) {
+  return date
+    ? { on: toDbDate(date), precision: precisionOf(date) }
+    : { on: null, precision: null };
 }
 
 /** De 1 a 5 estrellas, o null (sin calificar). */
@@ -90,28 +137,80 @@ function authorCountries(value: unknown, names: string[]) {
 }
 
 function parseCover(dataUrl: string) {
+  
   const match = COVER_DATA_URL.exec(dataUrl);
+
   if (!match) return null;
   const data = new Uint8Array(Buffer.from(match[2], "base64"));
   if (data.byteLength === 0 || data.byteLength > MAX_COVER_BYTES) return null;
-  return { coverImage: data, coverImageType: match[1] };
+  
+  return { 
+    coverImage: data, 
+    coverImageType: match[1] 
+  };
+
 }
 
-/** Cambia el año en que se leyó un libro (null: no lo recuerda). */
-export async function setReadYear(id: string, year: number | null) {
+/**
+ * `today`, la fecha local del navegador (que el servidor no conoce), si es
+ * un día completo a lo sumo a un día de hoy en UTC.
+ */
+function browserToday(today: unknown, what: string): PartialDate {
+  const date = readingDate(today, what);
+  if (!date || date.day === null || Math.abs(daysBetween(utcToday(), date)) > 1) {
+    throw new Error(`Fecha ${what} inválida`);
+  }
+  return date;
+}
+
+/**
+ * Marca como terminado hoy un libro que se está leyendo o que estaba por
+ * leer; así pasa a la biblioteca. `today` es la fecha local del navegador.
+ */
+export async function finishReading(id: string, today: PartialDate) {
+  const { id: userId } = await requireUser();
   if (!isBookId(id)) throw new Error("Id de libro inválido");
+  const date = browserToday(today, "de fin");
+  const unfinished = { id, userId, status: { not: "read" as const } };
+  const book = await prisma.book.findFirst({
+    where: unfinished,
+    select: { startedOn: true, startedPrecision: true },
+  });
+  // Ya terminado (p. ej. desde otra pestaña) o de otro usuario: nada que hacer.
+  if (!book) return;
+  const started = fromDbDate(book.startedOn, book.startedPrecision);
+  if (started && comparePartialDates(started, date) > 0) {
+    throw new Error("La fecha de fin es anterior al inicio");
+  }
   await prisma.book.updateMany({
-    where: { id },
-    data: { readYear: readYear(year) },
+    where: unfinished,
+    data: { status: "read", finishedOn: toDbDate(date), finishedPrecision: "day" },
+  });
+  refresh();
+}
+
+/**
+ * Empieza hoy un libro de la lista "Por leer": pasa a la biblioteca como
+ * "Leyendo ahora". `today` es la fecha local del navegador.
+ */
+export async function startReading(id: string, today: PartialDate) {
+  const { id: userId } = await requireUser();
+  if (!isBookId(id)) throw new Error("Id de libro inválido");
+  const date = browserToday(today, "de inicio");
+  // Si ya no está por leer (p. ej. se empezó desde otra pestaña), no cambia nada.
+  await prisma.book.updateMany({
+    where: { id, userId, status: "want" },
+    data: { status: "reading", startedOn: toDbDate(date), startedPrecision: "day" },
   });
   refresh();
 }
 
 /** Califica un libro de 1 a 5 estrellas (null: quita la calificación). */
 export async function setRating(id: string, stars: number | null) {
+  const { id: userId } = await requireUser();
   if (!isBookId(id)) throw new Error("Id de libro inválido");
   await prisma.book.updateMany({
-    where: { id },
+    where: { id, userId },
     data: { rating: rating(stars) },
   });
   refresh();
@@ -119,8 +218,9 @@ export async function setRating(id: string, stars: number | null) {
 
 /** Elimina un libro. Después, quien lo llama sale de su página. */
 export async function deleteBook(id: string) {
+  const { id: userId } = await requireUser();
   if (!isBookId(id)) throw new Error("Id de libro inválido");
-  await prisma.book.deleteMany({ where: { id } });
+  await prisma.book.deleteMany({ where: { id, userId } });
   refresh();
 }
 
@@ -135,34 +235,60 @@ export async function saveBook(
   id: string | null,
   input: BookInput,
 ): Promise<SaveBookResult> {
+  const { id: userId } = await requireUser();
   if (id !== null && !isBookId(id)) {
-    return { ok: false, error: "Este libro no existe." };
+    return { 
+      ok: false, 
+      error: "Este libro no existe." 
+    };
   }
   const title = text(input.title, MAX_TITLE);
-  if (!title) return { ok: false, error: "El título es obligatorio." };
+  if (!title) return { 
+    ok: false, 
+    error: "El título es obligatorio." 
+  };
 
   // undefined: conserva la portada actual; null: la quita; string: la reemplaza.
   let cover = {};
   if (input.coverImage === null) {
+
     cover = { coverImage: null, coverImageType: null };
+
   } else if (typeof input.coverImage === "string") {
+
     const parsed = parseCover(input.coverImage);
     if (!parsed) {
-      return { ok: false, error: "La portada no es válida o es demasiado grande." };
+      return { 
+        ok: false, 
+        error: "La portada no es válida o es demasiado grande." 
+      };
     }
+
     cover = parsed;
   }
 
-  let year: number | null;
+  let status: ReadingStatus;
+  let started: PartialDate | null;
+  let finished: PartialDate | null;
   try {
-    year = readYear(input.readYear);
-  } catch {
-    return { ok: false, error: "El año de lectura no es válido." };
+    status = readingStatus(input.status);
+    // Lo que está por leer no tiene fechas; lo que se está leyendo, todavía no tiene fin.
+    started = status === "want" ? null : readingDate(input.startedOn, "de inicio");
+    finished = status === "read" ? readingDate(input.finishedOn, "de fin") : null;
+  } catch (e) {
+    if (e instanceof InvalidInput) return { ok: false, error: e.message };
+    throw e;
   }
+  if (started && finished && comparePartialDates(started, finished) > 0) {
+    return { ok: false, error: "Lo terminaste antes de empezarlo: revisa las fechas." };
+  }
+  const startedCols = dateColumns(started);
+  const finishedCols = dateColumns(finished);
 
   let stars: number | null;
   try {
-    stars = rating(input.rating ?? null);
+    // Un libro que no se ha empezado no se califica.
+    stars = status === "want" ? null : rating(input.rating ?? null);
   } catch {
     return { ok: false, error: "La calificación no es válida." };
   }
@@ -170,7 +296,10 @@ export async function saveBook(
   const genreId = input.genreId ?? null;
   if (genreId !== null) {
     const genre = Number.isInteger(genreId)
-      ? await prisma.genre.findUnique({ where: { id: genreId }, select: { id: true } })
+      ? await prisma.genre.findFirst({
+          where: { id: genreId, userId },
+          select: { id: true },
+        })
       : null;
     if (!genre) {
       return { ok: false, error: "Ese género ya no existe. Elige otro." };
@@ -178,6 +307,7 @@ export async function saveBook(
   }
 
   const bookAuthors = authors(input.authors);
+  
   const data = {
     title,
     authors: bookAuthors,
@@ -185,7 +315,11 @@ export async function saveBook(
     pages: int(input.pages, 100_000),
     description: text(input.description, MAX_DESCRIPTION),
     notes: text(input.notes, MAX_NOTES),
-    readYear: year,
+    status,
+    startedOn: startedCols.on,
+    startedPrecision: startedCols.precision,
+    finishedOn: finishedCols.on,
+    finishedPrecision: finishedCols.precision,
     rating: stars,
     genreId,
     ...cover,
@@ -193,21 +327,32 @@ export async function saveBook(
 
   let bookId: string;
   if (id === null) {
-    ({ id: bookId } = await prisma.book.create({ data, select: { id: true } }));
+    
+    ({ id: bookId } = await prisma.book.create({
+      data: { ...data, userId },
+      select: { id: true },
+    }));
+
   } else {
+
     bookId = id;
-    const { count } = await prisma.book.updateMany({ where: { id }, data });
-    if (count === 0) return { ok: false, error: "Este libro ya no existe." };
+
+    const { count } = await prisma.book.updateMany({ where: { id, userId }, data });
+    if (count === 0) return { 
+      ok: false, 
+      error: "Este libro ya no existe." 
+    };
+
   }
 
-  // El país es del autor, compartido por todos sus libros.
+  // El país es del autor, compartido por todos los libros del usuario.
   const countries = authorCountries(input.authorCountries, bookAuthors);
   if (countries.length > 0) {
     await prisma.$transaction(
       countries.map(({ key, name, country }) =>
         prisma.author.upsert({
-          where: { key },
-          create: { key, name, country },
+          where: { userId_key: { userId, key } },
+          create: { userId, key, name, country },
           update: { name, country },
         }),
       ),
@@ -216,5 +361,9 @@ export async function saveBook(
 
   // Actualiza el número de libros de la cabecera antes de que el formulario navegue.
   refresh();
-  return { ok: true, id: bookId };
+
+  return { 
+    ok: true, 
+    id: bookId 
+  };
 }

@@ -13,8 +13,14 @@ export type MonthCount = {
 export type NamedCount = { name: string; count: number };
 
 export type LibraryStats = {
+  /**
+   * Libros terminados. Los que se están leyendo no cuentan en nada más que
+   * `reading`; los que están por leer, en nada.
+   */
   total: number;
-  /** Libros leídos este año (según `readYear`, no según cuándo se añadieron). */
+  /** Libros que se están leyendo ahora. */
+  reading: number;
+  /** Libros terminados este año (según su fecha de fin, no según cuándo se añadieron). */
   thisYear: number;
   thisMonth: number;
   year: number;
@@ -28,9 +34,9 @@ export type LibraryStats = {
   oldestYear: number | null;
   newestYear: number | null;
   /**
-   * Libros leídos por mes en los últimos 12 meses, del más antiguo al más
-   * reciente. Solo se guarda el año, así que un libro cuenta en el mes en que
-   * se añadió, y solo si se leyó ese mismo año.
+   * Libros terminados por mes en los últimos 12 meses, del más antiguo al más
+   * reciente. Solo cuentan los que tienen el mes de fin: de los que solo
+   * tienen el año no se sabe en qué mes van.
    */
   monthly: MonthCount[];
   /** Libros por año de lectura, el más reciente primero; año null = no recuerda. */
@@ -55,9 +61,10 @@ const monthKey = (d: Date) =>
 
 /** Resumen de la colección. `now` debe obtenerse después de una API dinámica. */
 export function getLibraryStats(
-  books: Book[],
+  allBooks: Book[],
   now: Date,
 ): LibraryStats {
+  const books = allBooks.filter((b) => b.status === "read");
   const year = now.getFullYear();
   const currentMonth = monthKey(now);
 
@@ -89,11 +96,12 @@ export function getLibraryStats(
   let newestYear: number | null = null;
 
   for (const book of books) {
-    const added = new Date(book.addedAt);
-    readYears.set(book.readYear, (readYears.get(book.readYear) ?? 0) + 1);
+    const finished = book.finishedOn;
+    const readYear = finished?.year ?? null;
+    readYears.set(readYear, (readYears.get(readYear) ?? 0) + 1);
     const genre = book.genre?.name ?? null;
     genres.set(genre, (genres.get(genre) ?? 0) + 1);
-    if (book.readYear === year) thisYear++;
+    if (readYear === year) thisYear++;
 
     ratings.set(book.rating, (ratings.get(book.rating) ?? 0) + 1);
     if (book.rating) {
@@ -105,10 +113,8 @@ export function getLibraryStats(
     if (codes.size === 0) codes.add(null);
     for (const code of codes) countries.set(code, (countries.get(code) ?? 0) + 1);
 
-    // Los libros leídos en un año anterior (o desconocido) no cuentan en el
-    // mes en que se añadieron.
-    if (book.readYear === added.getFullYear()) {
-      const key = monthKey(added);
+    if (finished?.month) {
+      const key = `${finished.year}-${String(finished.month).padStart(2, "0")}`;
       if (key === currentMonth) thisMonth++;
       const i = monthIndex.get(key);
       if (i !== undefined) monthly[i].count++;
@@ -146,6 +152,7 @@ export function getLibraryStats(
 
   return {
     total: books.length,
+    reading: allBooks.filter((b) => b.status === "reading").length,
     thisYear,
     thisMonth,
     year,

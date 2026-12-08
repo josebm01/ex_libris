@@ -1,8 +1,10 @@
 import "server-only";
 import { connection } from "next/server";
+import { getCurrentUser, requireUser } from "./auth";
 import { authorKey, cleanAuthor } from "./authors";
 import { isBookId } from "./book-id";
 import { prisma } from "./prisma";
+import { fromDbDate, type DatePrecision, type ReadingStatus } from "./reading-date";
 import type { Book, Genre, GenreWithCount } from "./types";
 
 /** Todas las columnas menos los bytes de la portada, que sirve /book/[id]/cover. */
@@ -14,7 +16,11 @@ const bookSelect = {
   description: true,
   notes: true,
   pages: true,
-  readYear: true,
+  status: true,
+  startedOn: true,
+  startedPrecision: true,
+  finishedOn: true,
+  finishedPrecision: true,
   rating: true,
   genre: { select: { id: true, name: true } },
   coverImageType: true,
@@ -30,7 +36,11 @@ type BookRow = {
   description: string | null;
   notes: string | null;
   pages: number | null;
-  readYear: number | null;
+  status: ReadingStatus;
+  startedOn: Date | null;
+  startedPrecision: DatePrecision | null;
+  finishedOn: Date | null;
+  finishedPrecision: DatePrecision | null;
   rating: number | null;
   genre: Genre | null;
   coverImageType: string | null;
@@ -41,11 +51,18 @@ type BookRow = {
 /** Clave de autor (ver authorKey) → código de país, para los autores que lo tienen. */
 type CountriesByKey = Map<string, string>;
 
-/** Los países conocidos de los autores dados, o de todos si no se indican. */
-async function getCountriesByKey(names?: string[]): Promise<CountriesByKey> {
+/**
+ * Los países conocidos de los autores dados del usuario, o de todos sus
+ * autores si no se indican.
+ */
+async function getCountriesByKey(
+  userId: string,
+  names?: string[],
+): Promise<CountriesByKey> {
   if (names?.length === 0) return new Map();
   const rows = await prisma.author.findMany({
     where: {
+      userId,
       country: { not: null },
       ...(names ? { key: { in: names.map(authorKey) } } : {}),
     },
@@ -73,57 +90,85 @@ function toBook(row: BookRow, countries: CountriesByKey): Book {
       ? `/book/${row.id}/cover?v=${row.updatedAt.getTime()}`
       : null,
     addedAt: row.addedAt.toISOString(),
-    readYear: row.readYear,
+    status: row.status,
+    startedOn: fromDbDate(row.startedOn, row.startedPrecision),
+    finishedOn: fromDbDate(row.finishedOn, row.finishedPrecision),
     rating: row.rating,
     authorCountries,
     genre: row.genre,
   };
 }
 
-// La colección cambia en cada petición, así que nunca se prerenderiza:
-// `connection()` deja las consultas fuera del build.
+// Todo lo que se lee es del usuario de la sesión: cada función empieza con
+// requireUser() y filtra por su id. Leer la sesión usa las cabeceras de la
+// petición, así que nada de esto se prerenderiza durante el build.
 
-export async function getCollection(): Promise<Book[]> {
-  await connection();
+/** La biblioteca: lo leído y lo que se está leyendo. Lo que está por leer no cuenta. */
+const IN_LIBRARY = { status: { not: "want" } } as const;
+const TO_READ = { status: "want" } as const;
+
+async function getBooks(where: typeof IN_LIBRARY | typeof TO_READ): Promise<Book[]> {
+  const { id: userId } = await requireUser();
   const [rows, countries] = await Promise.all([
     prisma.book.findMany({
+      where: { userId, ...where },
       select: bookSelect,
       orderBy: { addedAt: "desc" },
     }),
-    getCountriesByKey(),
+    getCountriesByKey(userId),
   ]);
   return rows.map((row) => toBook(row, countries));
 }
 
+/** Los libros de la biblioteca, los añadidos más recientemente primero. */
+export async function getCollection(): Promise<Book[]> {
+  return getBooks(IN_LIBRARY);
+}
+
+/** La lista "Por leer", los añadidos más recientemente primero. */
+export async function getToReadList(): Promise<Book[]> {
+  return getBooks(TO_READ);
+}
+
+/** Un libro del usuario; null si no existe o es de otro usuario. */
 export async function getCollectionBook(id: string): Promise<Book | null> {
-  await connection();
+  const { id: userId } = await requireUser();
   if (!isBookId(id)) return null;
-  const row = await prisma.book.findUnique({
-    where: { id },
+  const row = await prisma.book.findFirst({
+    where: { id, userId },
     select: bookSelect,
   });
   if (!row) return null;
-  return toBook(row, await getCountriesByKey(row.authors));
+  return toBook(row, await getCountriesByKey(userId, row.authors));
 }
 
 export async function getCollectionCount(): Promise<number> {
-  await connection();
-  return prisma.book.count();
+  const { id: userId } = await requireUser();
+  return prisma.book.count({ where: { userId, ...IN_LIBRARY } });
+}
+
+export async function getToReadCount(): Promise<number> {
+  const { id: userId } = await requireUser();
+  return prisma.book.count({ where: { userId, ...TO_READ } });
 }
 
 const byName = (a: Genre, b: Genre) => a.name.localeCompare(b.name, "es");
 
-/** Los géneros configurables, en orden alfabético. */
+/** Los géneros del usuario, en orden alfabético. */
 export async function getGenres(): Promise<Genre[]> {
-  await connection();
-  const genres = await prisma.genre.findMany({ select: { id: true, name: true } });
+  const { id: userId } = await requireUser();
+  const genres = await prisma.genre.findMany({
+    where: { userId },
+    select: { id: true, name: true },
+  });
   return genres.sort(byName);
 }
 
-/** Los géneros con cuántos libros usa cada uno, para Ajustes. */
+/** Los géneros del usuario con cuántos libros usa cada uno, para Ajustes. */
 export async function getGenresWithCounts(): Promise<GenreWithCount[]> {
-  await connection();
+  const { id: userId } = await requireUser();
   const genres = await prisma.genre.findMany({
+    where: { userId },
     select: { id: true, name: true, _count: { select: { books: true } } },
   });
   return genres
@@ -132,13 +177,14 @@ export async function getGenresWithCounts(): Promise<GenreWithCount[]> {
 }
 
 /**
- * Todos los autores de la biblioteca, una vez cada uno y en orden alfabético:
+ * Todos los autores de la biblioteca del usuario, una vez cada uno y en orden alfabético:
  * las sugerencias del formulario. Las variantes de escritura (mayúsculas,
  * acentos) cuentan una vez, con la forma que se usó primero.
  */
 export async function getAuthors(): Promise<string[]> {
-  await connection();
+  const { id: userId } = await requireUser();
   const rows = await prisma.book.findMany({
+    where: { userId },
     select: { authors: true },
     orderBy: { addedAt: "asc" },
   });
@@ -153,12 +199,12 @@ export async function getAuthors(): Promise<string[]> {
 }
 
 /**
- * El país de cada autor que lo tiene, por clave de autor (ver authorKey):
+ * El país de cada autor del usuario que lo tiene, por clave de autor (ver authorKey):
  * el formulario rellena el país de un autor al elegirlo.
  */
 export async function getAuthorCountries(): Promise<Record<string, string>> {
-  await connection();
-  return Object.fromEntries(await getCountriesByKey());
+  const { id: userId } = await requireUser();
+  return Object.fromEntries(await getCountriesByKey(userId));
 }
 
 /** El año actual, leído en el momento de la petición. */
@@ -167,13 +213,17 @@ export async function getCurrentYear(): Promise<number> {
   return new Date().getFullYear();
 }
 
+/**
+ * La portada de un libro del usuario. Sin sesión, o si el libro es de otro
+ * usuario, null (la ruta responde 404 en vez de mandar a /login).
+ */
 export async function getCover(
   id: string,
 ): Promise<{ data: Uint8Array<ArrayBuffer>; type: string } | null> {
-  await connection();
-  if (!isBookId(id)) return null;
-  const row = await prisma.book.findUnique({
-    where: { id },
+  const user = await getCurrentUser();
+  if (!user || !isBookId(id)) return null;
+  const row = await prisma.book.findFirst({
+    where: { id, userId: user.id },
     select: { coverImage: true, coverImageType: true },
   });
   if (!row?.coverImage || !row.coverImageType) return null;
