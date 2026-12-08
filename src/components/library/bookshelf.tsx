@@ -58,6 +58,9 @@ export function BookTooltip({ book }: { book: Book }) {
         {bookAuthor(book)}
         {book.firstPublishYear ? ` · ${book.firstPublishYear}` : ""}
       </p>
+      {book.status === "reading" && (
+        <p className="font-medium text-emerald-300 dark:text-emerald-700">Leyendo ahora</p>
+      )}
       {book.rating && (
         <p className="tracking-widest text-amber-400 dark:text-amber-500">
           <span aria-hidden>{ratingStars(book.rating)}</span>

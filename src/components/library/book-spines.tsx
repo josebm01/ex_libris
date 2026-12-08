@@ -7,8 +7,9 @@ import { BookTooltip, bookAuthor } from "@/components/library/bookshelf";
 
 /**
  * Libros vistos por el lomo, como estarían en una biblioteca: distintas alturas
- * y grosores (según el número de páginas) y, cada tantos libros, una pequeña
- * pila acostada. Cada lomo toma el color de su portada.
+ * y grosores (según el número de páginas), cada tantos libros una pequeña pila
+ * acostada y, de vez en cuando, uno inclinado sobre su vecino. Cada lomo toma
+ * el color de su portada.
  */
 export function BookSpines({ books }: { books: Book[] }) {
   return (
@@ -17,6 +18,22 @@ export function BookSpines({ books }: { books: Book[] }) {
         item.kind === "book" ? (
           <li key={item.book.id}>
             <Spine book={item.book} />
+          </li>
+        ) : item.kind === "lean" ? (
+          // El inclinado y su apoyo van en el mismo <li> para que un salto de
+          // línea nunca los separe.
+          <li key={item.books[0].id}>
+            {item.books.map((book, i) => (
+              <Spine
+                key={book.id}
+                book={book}
+                lean={
+                  i === item.leaning
+                    ? { angle: item.angle, support: item.books[1 - item.leaning] }
+                    : undefined
+                }
+              />
+            ))}
           </li>
         ) : (
           <li key={item.books[0].id} className="spine-stack">
@@ -38,7 +55,14 @@ export function BookSpines({ books }: { books: Book[] }) {
   );
 }
 
-function Spine({ book, flat = false }: { book: Book; flat?: boolean }) {
+type Lean = {
+  /** Grados; positivo cae a la derecha y negativo a la izquierda. */
+  angle: number;
+  /** El libro en el que se apoya. */
+  support: Book;
+};
+
+function Spine({ book, flat = false, lean }: { book: Book; flat?: boolean; lean?: Lean }) {
   const author = bookAuthor(book);
   const thickness = spineThickness(book);
   const bg = useCoverColor(book.coverImage) ?? FALLBACK_COLORS[hash(book.id) % FALLBACK_COLORS.length];
@@ -47,7 +71,16 @@ function Spine({ book, flat = false }: { book: Book; flat?: boolean }) {
     "--t": thickness,
     "--spine-bg": bg,
     "--spine-fg": textColorFor(bg),
+    ...(lean && {
+      "--lean": `${Math.abs(lean.angle)}deg`,
+      "--support-h": spineHeight(lean.support.id),
+    }),
   } as CSSProperties;
+  const className = flat
+    ? "spine spine-flat"
+    : lean
+      ? `spine ${lean.angle > 0 ? "spine-lean-right" : "spine-lean-left"}`
+      : "spine";
 
   return (
     <Link
@@ -55,7 +88,7 @@ function Spine({ book, flat = false }: { book: Book; flat?: boolean }) {
       aria-label={`${book.title}, de ${author}`}
       className="group relative block outline-none"
     >
-      <div className={flat ? "spine spine-flat" : "spine"} style={style}>
+      <div className={className} style={style}>
         <div className="spine-label">
           <span className="spine-title">{book.title}</span>
           {/* Los libros delgados solo tienen espacio para el título (aún más delgados en celulares). */}
@@ -73,28 +106,50 @@ function Spine({ book, flat = false }: { book: Book; flat?: boolean }) {
 
 /* ---- Disposición --------------------------------------------------------- */
 
-type Item = { kind: "book"; book: Book } | { kind: "stack"; books: Book[] };
+type Item =
+  | { kind: "book"; book: Book }
+  | { kind: "stack"; books: Book[] }
+  /** Dos libros: uno de pie y el otro (índice `leaning`) inclinado sobre él. */
+  | { kind: "lean"; books: [Book, Book]; leaning: 0 | 1; angle: number };
 
 const STACK_OFFSETS = [0, -5, 4];
 
 /**
- * Libros de pie con alguna pila ocasional de 2–3 acostados. Qué libros inician
- * una pila depende solo de su id, así que el estante se ve igual en cada visita.
+ * Libros de pie con alguna pila ocasional de 2–3 acostados y algún libro
+ * inclinado. Qué libros inician una pila o se inclinan depende solo de su id,
+ * así que el estante se ve igual en cada visita.
  */
 function arrange(books: Book[]): Item[] {
   const items: Item[] = [];
   let sinceStack = 0;
+  let sinceLean = 0;
   for (let i = 0; i < books.length; ) {
     const h = hash(books[i].id);
     const size = 2 + (h % 2);
+    const lean = hash(`${books[i].id}:lean`);
     if (sinceStack >= 5 && h % 4 === 0 && books.length - i >= size) {
       items.push({ kind: "stack", books: books.slice(i, i + size) });
       i += size;
       sinceStack = 0;
+      sinceLean += 1;
+    } else if (sinceLean >= 6 && lean % 6 === 0 && i + 1 < books.length) {
+      // Cae hacia el otro: el primero a la derecha o el segundo a la izquierda.
+      const leaning = Math.floor(lean / 6) % 2 === 0 ? 0 : 1;
+      const angle = 8 + (Math.floor(lean / 12) % 12);
+      items.push({
+        kind: "lean",
+        books: [books[i], books[i + 1]],
+        leaning,
+        angle: leaning === 0 ? angle : -angle,
+      });
+      i += 2;
+      sinceStack += 2;
+      sinceLean = 0;
     } else {
       items.push({ kind: "book", book: books[i] });
       i += 1;
       sinceStack += 1;
+      sinceLean += 1;
     }
   }
   return items;

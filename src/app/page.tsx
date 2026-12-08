@@ -15,7 +15,7 @@ export default function HomePage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Tus lecturas</h1>
           <p className="mt-1 text-stone-600 dark:text-stone-400">
-            Un resumen de los libros que has leído.
+            Lo que estás leyendo y un resumen de lo que has leído.
           </p>
         </div>
         <Link
@@ -39,8 +39,17 @@ async function Stats() {
 
   // getCollection() ya optó por el renderizado dinámico, así que `now` es por solicitud.
   const stats = getLibraryStats(books, new Date());
+  const reading = books.filter((b) => b.status === "reading");
   return (
     <div className="flex flex-col gap-10">
+      {reading.length > 0 && (
+        <section aria-labelledby="reading-title" className="flex flex-col gap-4">
+          <h2 id="reading-title" className="text-xl font-bold tracking-tight">
+            Leyendo ahora
+          </h2>
+          <Bookshelf books={reading} />
+        </section>
+      )}
       <LibrarySummary stats={stats} />
       <section aria-labelledby="recent-title" className="flex flex-col gap-4">
         <div className="flex items-baseline justify-between gap-4">
@@ -67,14 +76,14 @@ function StatsSkeleton() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {
           Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="h-28 rounded-lg bg-stone-200 dark:bg-stone-800" />
+            <div key={i} className="h-40 rounded-3xl bg-stone-200 dark:bg-stone-800" />
           ))
         }
       </div>
-      <div className="h-56 rounded-lg bg-stone-200 dark:bg-stone-800" />
-      <div className="grid gap-3 lg:grid-cols-3">
-        <div className="h-36 rounded-lg bg-stone-200 lg:col-span-2 dark:bg-stone-800" />
-        <div className="h-36 rounded-lg bg-stone-200 dark:bg-stone-800" />
+      <div className="h-60 rounded-3xl bg-stone-200 dark:bg-stone-800" />
+      <div className="grid gap-3 lg:grid-cols-2">
+        <div className="h-48 rounded-3xl bg-stone-200 dark:bg-stone-800" />
+        <div className="h-48 rounded-3xl bg-stone-200 dark:bg-stone-800" />
       </div>
     </div>
   );

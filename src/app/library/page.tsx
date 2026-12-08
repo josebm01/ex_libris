@@ -53,9 +53,12 @@ async function Library({
         ? "list"
         : "covers";
 
-  // ?year=2026 o ?year=none (sin año de lectura); cualquier otra cosa, todos.
+  // ?year=2026, ?year=none (sin año de lectura) o ?year=reading (leyendo
+  // ahora); cualquier otra cosa, todos.
   const readYear =
-    year === "none" || (typeof year === "string" && /^\d{4}$/.test(year)) ? year : "";
+    year === "none" || year === "reading" || (typeof year === "string" && /^\d{4}$/.test(year))
+      ? year
+      : "";
 
   return (
     <LibraryView

@@ -1,17 +1,21 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { countryFlag, countryName } from "@/lib/countries";
+import { toDbDate } from "@/lib/reading-date";
 import type { Book } from "@/lib/types";
 import { BookList } from "@/components/library/book-list";
 import { BookSpines } from "@/components/library/book-spines";
 import { Bookshelf } from "@/components/library/bookshelf";
 
-type Sort = "recent" | "title" | "author" | "year" | "rating";
+type Sort = "recent" | "read" | "title" | "author" | "year" | "rating";
 
 /** Filtro de género: "" todos, "none" libros sin género, o el id de un género. */
 const ALL = "";
 const NONE = "none";
+/** Filtro de año de lectura: los libros que se están leyendo. */
+const READING = "reading";
 
 /** En celulares, dos selectores por fila; desde sm, cada uno a su ancho. */
 const selectClass =
@@ -20,18 +24,32 @@ const selectClass =
 /** Cómo muestra el estante los libros: por sus portadas o por sus lomos. */
 export type LibraryLayout = "covers" | "spines" | "list";
 
-export function LibraryView({
+type LibraryViewProps = {
+  books: Book[];
+  currentYear: number;
+  initialLayout?: LibraryLayout;
+  /** Filtro de año de lectura: "" todos, "none" sin año, "reading" leyendo ahora, o un año. */
+  initialReadYear?: string;
+};
+
+/**
+ * Con cacheComponents, Next oculta la página al salir en vez de desmontarla, y
+ * al volver con un enlace (p. ej. la tarjeta "Leídos en 2026") se restauraría
+ * el filtro de antes en lugar del que pide la URL. bfcacheId cambia en cada
+ * navegación con enlace y no al cambiar solo los parámetros ni con atrás/adelante,
+ * así que los filtros se reinician desde la URL al llegar y se conservan al volver.
+ */
+export function LibraryView(props: LibraryViewProps) {
+  const { bfcacheId } = useRouter();
+  return <LibraryViewContent key={bfcacheId} {...props} />;
+}
+
+function LibraryViewContent({
   books,
   currentYear,
   initialLayout = "covers",
   initialReadYear = ALL,
-}: {
-  books: Book[];
-  currentYear: number;
-  initialLayout?: LibraryLayout;
-  /** Filtro de año de lectura: "" todos, "none" sin año, o un año. */
-  initialReadYear?: string;
-}) {
+}: LibraryViewProps) {
   const [layout, setLayout] = useState(initialLayout);
   const [readYear, setReadYear] = useState(initialReadYear);
   const [filter, setFilter] = useState("");
@@ -61,14 +79,15 @@ export function LibraryView({
     (b) => Object.keys(b.authorCountries).length === 0,
   );
 
-  // Años de lectura de los libros, del más reciente al más antiguo. El año
-  // actual siempre aparece, aunque todavía no haya libros leídos en él.
+  // Años en que se terminaron los libros, del más reciente al más antiguo. El
+  // año actual siempre aparece, aunque todavía no haya libros leídos en él.
   const readYears = useMemo(() => {
-    const years = new Set(books.map((b) => b.readYear).filter((y) => y !== null));
+    const years = new Set(books.flatMap((b) => (b.finishedOn ? [b.finishedOn.year] : [])));
     years.add(currentYear);
     return [...years].sort((a, b) => b - a);
   }, [books, currentYear]);
-  const hasNoReadYear = books.some((b) => b.readYear === null);
+  const hasNoReadYear = books.some((b) => b.status === "read" && !b.finishedOn);
+  const hasReading = books.some((b) => b.status === "reading");
 
   function changeReadYear(value: string) {
     setReadYear(value);
@@ -79,9 +98,11 @@ export function LibraryView({
     const needle = filter.trim().toLocaleLowerCase("es");
     const filtered = books.filter((b) => {
       if (
-        readYear === NONE
-          ? b.readYear !== null
-          : readYear !== ALL && String(b.readYear) !== readYear
+        readYear === READING
+          ? b.status !== "reading"
+          : readYear === NONE
+            ? b.status !== "read" || b.finishedOn !== null
+            : readYear !== ALL && String(b.finishedOn?.year) !== readYear
       ) {
         return false;
       }
@@ -111,6 +132,8 @@ export function LibraryView({
         return (a.firstPublishYear ?? Infinity) - (b.firstPublishYear ?? Infinity);
       // Mejor calificados primero; sin calificar al final.
       if (sort === "rating") return (b.rating ?? 0) - (a.rating ?? 0);
+      // Infinity - Infinity es NaN: dos libros en lectura empatan.
+      if (sort === "read") return readOrder(b) - readOrder(a) || 0;
       return b.addedAt.localeCompare(a.addedAt);
     });
   }, [books, filter, sort, genre, country, readYear]);
@@ -145,6 +168,7 @@ export function LibraryView({
                 {year === currentYear ? `Este año (${year})` : `Leídos en ${year}`}
               </option>
             ))}
+            {hasReading && <option value={READING}>Leyendo ahora</option>}
             {hasNoReadYear && <option value={NONE}>Sin año de lectura</option>}
           </select>
           {(genres.length > 0 || hasUngenred) && (
@@ -185,7 +209,8 @@ export function LibraryView({
             aria-label="Ordenar biblioteca"
             className={selectClass}
           >
-            <option value="recent">Más recientes</option>
+            <option value="recent">Añadidos recientemente</option>
+            <option value="read">Leídos recientemente</option>
             <option value="title">Título (A–Z)</option>
             <option value="author">Autor (A–Z)</option>
             <option value="year">Año de publicación</option>
@@ -208,6 +233,16 @@ export function LibraryView({
       )}
     </div>
   );
+}
+
+/**
+ * Para ordenar por fecha de lectura, la más reciente primero: lo que se está
+ * leyendo va antes que todo y lo que no tiene fecha de fin, al final. Una fecha
+ * parcial cuenta desde su primer día.
+ */
+function readOrder(book: Book): number {
+  if (book.status === "reading") return Infinity;
+  return book.finishedOn ? toDbDate(book.finishedOn).getTime() : -Infinity;
 }
 
 const LAYOUTS: { value: LibraryLayout; label: string; icon: ReactNode }[] = [

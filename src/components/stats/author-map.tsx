@@ -5,6 +5,7 @@ import {
   WORLD_MAP_HEIGHT,
   WORLD_MAP_WIDTH,
 } from "@/lib/world-map";
+import { statCard } from "./card";
 import { MapTooltip } from "./map-tooltip";
 
 /**
@@ -31,9 +32,7 @@ export function AuthorMap({
       : `${read.length} ${read.length === 1 ? "país" : "países"}`;
 
   return (
-    <figure
-      className={`rounded-lg border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900 ${className}`}
-    >
+    <figure className={`${statCard} ${className}`}>
       <figcaption className="flex items-baseline justify-between gap-3">
         <h3 className="font-semibold">Mapa de autores</h3>
         <span className="text-sm text-stone-600 dark:text-stone-400">{summary}</span>

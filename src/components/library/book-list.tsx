@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { countryFlag, countryName } from "@/lib/countries";
 import { ratingLabel, ratingStars } from "@/lib/rating";
+import { readingLabel } from "@/lib/reading-date";
 import type { Book } from "@/lib/types";
 import { BookCover } from "@/components/book/book-cover";
 
@@ -27,7 +28,7 @@ function BookRow({ book }: { book: Book }) {
   const facts = [
     book.firstPublishYear && `Publicado en ${book.firstPublishYear}`,
     book.pages && `${book.pages.toLocaleString("es")} páginas`,
-    book.readYear ? `Leído en ${book.readYear}` : "Año de lectura sin indicar",
+    readingLabel(book),
   ].filter(Boolean);
 
   return (

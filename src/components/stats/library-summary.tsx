@@ -2,14 +2,12 @@ import Link from "next/link";
 import { countryFlag, countryName } from "@/lib/countries";
 import { ratingStars } from "@/lib/rating";
 import { AuthorMap } from "@/components/stats/author-map";
+import { statCard as card } from "@/components/stats/card";
 import type { LibraryStats, MonthCount, NamedCount } from "@/lib/stats";
 
 const fmt = (n: number) => n.toLocaleString("es");
 const plural = (n: number, one: string, many: string) =>
   `${fmt(n)} ${n === 1 ? one : many}`;
-
-const card =
-  "rounded-lg border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900";
 
 export function LibrarySummary({ stats }: { stats: LibraryStats }) {
   return (
@@ -20,6 +18,8 @@ export function LibrarySummary({ stats }: { stats: LibraryStats }) {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
           label="Libros leídos"
+          tone="ink"
+          icon={ICONS.book}
           value={fmt(stats.total)}
           detail={
             stats.total === stats.thisYear
@@ -29,6 +29,8 @@ export function LibrarySummary({ stats }: { stats: LibraryStats }) {
         />
         <StatTile
           label={`Leídos en ${stats.year}`}
+          tone="teal"
+          icon={ICONS.calendar}
           value={fmt(stats.thisYear)}
           href={`/library?year=${stats.year}`}
           detail={
@@ -39,6 +41,8 @@ export function LibrarySummary({ stats }: { stats: LibraryStats }) {
         />
         <StatTile
           label="Autores distintos"
+          tone="rose"
+          icon={ICONS.authors}
           value={fmt(stats.authorCount)}
           detail={
             (stats.topAuthors[0]?.count ?? 0) > 1
@@ -49,6 +53,8 @@ export function LibrarySummary({ stats }: { stats: LibraryStats }) {
         {stats.booksWithPages > 0 ? (
           <StatTile
             label="Páginas leídas"
+            tone="clay"
+            icon={ICONS.pages}
             value={fmt(stats.pages)}
             detail={
               stats.booksWithPages < stats.total
@@ -59,6 +65,8 @@ export function LibrarySummary({ stats }: { stats: LibraryStats }) {
         ) : (
           <StatTile
             label="Época"
+            tone="clay"
+            icon={ICONS.hourglass}
             value={
               stats.oldestYear === null
                 ? "—"
@@ -116,41 +124,146 @@ export function LibrarySummary({ stats }: { stats: LibraryStats }) {
   );
 }
 
+/**
+ * Cada tarjeta tiene su propio tono. "ink" es la destacada: oscura en el tema
+ * claro y clara en el oscuro. Las demás son un tinte suave del color en el tema
+ * claro y una veladura translúcida del mismo color en el oscuro.
+ */
+const TONES = {
+  ink: {
+    tile: "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900",
+    label: "text-stone-300 dark:text-stone-600",
+    icon: "bg-white/10 text-white dark:bg-stone-900/10 dark:text-stone-900",
+    accent: "text-amber-300 dark:text-amber-700",
+    hover: "hover:bg-stone-800 dark:hover:bg-white",
+  },
+  teal: {
+    tile: "bg-teal-100 ring-1 ring-inset ring-teal-900/5 dark:bg-teal-400/10 dark:ring-teal-300/15",
+    label: "text-teal-900/70 dark:text-teal-100/60",
+    icon: "bg-white text-teal-700 dark:bg-teal-300/15 dark:text-teal-200",
+    accent: "text-teal-700 dark:text-teal-300",
+    hover: "hover:bg-teal-200/70 dark:hover:bg-teal-400/15",
+  },
+  rose: {
+    tile: "bg-rose-100 ring-1 ring-inset ring-rose-900/5 dark:bg-rose-400/10 dark:ring-rose-300/15",
+    label: "text-rose-900/70 dark:text-rose-100/60",
+    icon: "bg-white text-rose-700 dark:bg-rose-300/15 dark:text-rose-200",
+    accent: "text-rose-700 dark:text-rose-300",
+    hover: "hover:bg-rose-200/70 dark:hover:bg-rose-400/15",
+  },
+  clay: {
+    tile: "bg-orange-100 ring-1 ring-inset ring-orange-900/5 dark:bg-orange-400/10 dark:ring-orange-300/15",
+    label: "text-orange-900/70 dark:text-orange-100/60",
+    icon: "bg-white text-orange-700 dark:bg-orange-300/15 dark:text-orange-200",
+    accent: "text-orange-700 dark:text-orange-300",
+    hover: "hover:bg-orange-200/70 dark:hover:bg-orange-400/15",
+  },
+} as const;
+
+type Tone = keyof typeof TONES;
+
 function StatTile({
   label,
   value,
   detail,
+  tone,
+  icon,
   href,
 }: {
   label: string;
   value: string;
   detail: string;
+  tone: Tone;
+  icon: React.ReactNode;
   /** Si lo tiene, la tarjeta entera lleva a esos libros. */
   href?: string;
 }) {
+  const t = TONES[tone];
   const content = (
     <>
-      <p className="flex items-center justify-between gap-2 text-sm text-stone-600 dark:text-stone-400">
-        {label}
-        {href && <span aria-hidden>→</span>}
-      </p>
-      <p className="mt-1 text-3xl font-semibold tracking-tight">{value}</p>
-      <p className="mt-1 truncate text-xs text-stone-500" title={detail}>
-        {detail}
-      </p>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
+            {value}
+          </p>
+          <p className={`mt-1 text-sm ${t.label}`}>{label}</p>
+        </div>
+        {href && (
+          <span
+            aria-hidden
+            className={`grid size-8 shrink-0 place-items-center rounded-full transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${t.icon}`}
+          >
+            <Icon className="size-4">{ICONS.arrow}</Icon>
+          </span>
+        )}
+      </div>
+      <div className="flex items-end justify-between gap-3">
+        <span
+          aria-hidden
+          className={`grid size-11 shrink-0 place-items-center rounded-2xl shadow-sm shadow-stone-900/5 ${t.icon}`}
+        >
+          <Icon className="size-5">{icon}</Icon>
+        </span>
+        <p className={`line-clamp-2 text-right text-xs font-medium ${t.accent}`} title={detail}>
+          {detail}
+        </p>
+      </div>
     </>
   );
+  const base = `flex h-full flex-col justify-between gap-6 rounded-3xl p-5 ${t.tile}`;
   return href ? (
     <Link
       href={href}
-      className={`${card} block outline-none hover:border-stone-400 focus-visible:ring-2 focus-visible:ring-amber-400 dark:hover:border-stone-600`}
+      className={`${base} ${t.hover} group outline-none transition-colors focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 dark:focus-visible:ring-offset-stone-950`}
     >
       {content}
     </Link>
   ) : (
-    <div className={card}>{content}</div>
+    <div className={base}>{content}</div>
   );
 }
+
+function Icon({ className, children }: { className: string; children: React.ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {children}
+    </svg>
+  );
+}
+
+const ICONS = {
+  arrow: <path d="M7 17 17 7M7 7h10v10" />,
+  book: <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />,
+  calendar: (
+    <>
+      <rect x="3" y="4" width="18" height="18" rx="2" />
+      <path d="M16 2v4M8 2v4M3 10h18" />
+    </>
+  ),
+  authors: (
+    <>
+      <circle cx="9" cy="7" r="4" />
+      <path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 3.13a4 4 0 0 1 0 7.75M21 21v-2a4 4 0 0 0-3-3.85" />
+    </>
+  ),
+  pages: (
+    <>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" />
+    </>
+  ),
+  hourglass: (
+    <path d="M5 22h14M5 2h14M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2" />
+  ),
+};
 
 function MonthlyChart({
   months,
@@ -180,19 +293,20 @@ function MonthlyChart({
             className="group relative flex h-full flex-1 flex-col items-center justify-end"
           >
             {m === peak && m.count > 0 && (
-              <span className="mb-1 text-xs font-medium text-stone-700 tabular-nums dark:text-stone-300">
+              <span className="mb-1.5 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-semibold text-stone-700 tabular-nums group-hover:invisible dark:bg-stone-800 dark:text-stone-300">
                 {m.count}
               </span>
             )}
             {m.count > 0 && (
               <div
-                className="w-full max-w-6 rounded-t bg-emerald-600 transition-opacity group-hover:opacity-80 dark:bg-emerald-500"
-                style={{ height: `${(m.count / max) * 85}%` }}
+                className="w-full max-w-7 rounded-lg bg-emerald-600 transition-opacity group-hover:opacity-80 dark:bg-emerald-500"
+                style={{ height: `${(m.count / max) * 80}%` }}
               />
             )}
-            <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-stone-900 px-2 py-1 text-xs text-white shadow-lg group-hover:block dark:bg-stone-100 dark:text-stone-900">
+            <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-full bg-stone-900 px-3 py-1.5 text-xs text-white shadow-lg group-hover:block dark:bg-stone-100 dark:text-stone-900">
               <span className="capitalize">{m.fullLabel}</span>:{" "}
               <span className="font-semibold">{plural(m.count, "libro", "libros")}</span>
+              <span className="absolute top-full left-1/2 -translate-x-1/2 border-x-[5px] border-t-[5px] border-x-transparent border-t-stone-900 dark:border-t-stone-100" />
             </div>
           </div>
         ))}
@@ -253,7 +367,7 @@ function MeterList({
               <span className="truncate" title={item.name}>
                 {item.name}
               </span>
-              <span className="order-last col-span-2 h-2 rounded-full bg-stone-100 sm:order-0 sm:col-span-1 dark:bg-stone-800">
+              <span className="order-last col-span-2 h-2.5 rounded-full bg-stone-100 sm:order-0 sm:col-span-1 dark:bg-stone-800">
                 <span
                   className="block h-full rounded-full bg-emerald-600 dark:bg-emerald-500"
                   style={{ width: `${(item.count / max) * 100}%` }}
