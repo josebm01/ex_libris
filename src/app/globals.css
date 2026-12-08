@@ -1,5 +1,30 @@
 @import "tailwindcss";
 
+/* ---- Tema -----------------------------------------------------------------
+   Sin preferencia guardada se sigue al sistema (sin JS). Con una elegida,
+   el script de <head> pone data-theme="light" o "dark" en <html>. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme]), :root:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
+
+/* Controles nativos (selects, barras de desplazamiento) en el mismo tema. */
+:root {
+  color-scheme: light dark;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 @theme inline {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
@@ -146,7 +171,8 @@
     2px 0 4px rgb(0 0 0 / 0.35);
   transition:
     background-color 300ms,
-    transform 200ms;
+    transform 200ms,
+    translate 200ms;
 }
 
 /* Dos franjas delgadas cerca de cada extremo, como en las encuadernaciones de tela. */
@@ -241,6 +267,32 @@
   rotate: none;
 }
 
+/* Un libro inclinado sobre su vecino. Gira sobre la esquina inferior del lado
+   hacia el que cae (la otra esquina se levanta un poco, como en un estante de
+   verdad). El margen de ese lado deja el hueco justo para que el canto superior
+   toque al vecino o, si el vecino es más bajo, para que descanse en su esquina.
+   El margen del otro lado recoge lo que el libro ya no ocupa al girar. */
+.spine-lean-right,
+.spine-lean-left {
+  --reach: min(
+    var(--spine-max) * var(--h) * sin(var(--lean)),
+    var(--spine-max) * var(--support-h) * tan(var(--lean))
+  );
+  --tuck: calc(var(--t) * var(--scale) * 1px * (cos(var(--lean)) - 1));
+}
+
+.spine-lean-right {
+  transform-origin: bottom right;
+  rotate: var(--lean);
+  margin-inline: var(--tuck) var(--reach);
+}
+
+.spine-lean-left {
+  transform-origin: bottom left;
+  rotate: calc(var(--lean) * -1);
+  margin-inline: var(--reach) var(--tuck);
+}
+
 /* Al pasar el cursor o enfocar, el libro sale un poco. */
 .group:hover .spine,
 .group:focus-visible .spine {
@@ -250,6 +302,14 @@
 .group:hover .spine-flat,
 .group:focus-visible .spine-flat {
   transform: translateX(8px);
+}
+
+/* El inclinado sube en vertical (translate se aplica antes del giro); con
+   transform subiría a lo largo del lomo y se metería en el vecino. */
+.group:hover :is(.spine-lean-right, .spine-lean-left),
+.group:focus-visible :is(.spine-lean-right, .spine-lean-left) {
+  transform: none;
+  translate: 0 -8px;
 }
 
 .group:focus-visible .spine {
