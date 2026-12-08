@@ -4,7 +4,16 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { deleteBook } from "@/lib/collection-actions";
 
-export function DeleteBookButton({ id, title }: { id: string; title: string }) {
+export function DeleteBookButton({
+  id,
+  title,
+  backTo,
+}: {
+  id: string;
+  title: string;
+  /** A dónde ir tras eliminarlo: la biblioteca o "Por leer". */
+  backTo: string;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [failed, setFailed] = useState(false);
@@ -19,7 +28,7 @@ export function DeleteBookButton({ id, title }: { id: string; title: string }) {
         setFailed(true);
         return;
       }
-      router.push("/library");
+      router.push(backTo);
     });
   }
 

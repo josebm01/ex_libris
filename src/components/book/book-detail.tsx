@@ -1,24 +1,37 @@
 import Link from "next/link";
-import { getCollectionBook, getCurrentYear } from "@/lib/collection";
+import { getCollectionBook } from "@/lib/collection";
 import { countryFlag, countryName } from "@/lib/countries";
+import { formatDays, formatPartialDate, readingDays } from "@/lib/reading-date";
 import { BookCover } from "@/components/book/book-cover";
 import { BookRating } from "@/components/book/book-rating";
 import { DeleteBookButton } from "@/components/book/delete-book-button";
-import { ReadYearSelect } from "@/components/book/read-year-select";
+import { ReadingNow } from "@/components/book/reading-now";
+import { ToReadPanel } from "@/components/book/to-read-panel";
 
 export async function BookDetail({ id }: { id: string }) {
-  const [book, currentYear] = await Promise.all([
-    getCollectionBook(id),
-    getCurrentYear(),
-  ]);
+  const book = await getCollectionBook(id);
   if (!book) return <MissingBook />;
+
+  const days = readingDays(book.startedOn, book.finishedOn);
 
   const facts = [
     { label: "Género", value: book.genre?.name },
     { label: "Publicación", value: book.firstPublishYear?.toString() },
     { label: "Páginas", value: book.pages?.toLocaleString("es") },
+    // Lo que se está leyendo muestra su inicio en el panel "Leyendo ahora".
     {
-      label: "Añadido",
+      label: "Empezado",
+      value: book.status === "read" && book.startedOn && formatPartialDate(book.startedOn),
+    },
+    {
+      label: "Terminado",
+      value:
+        book.status === "read" &&
+        (book.finishedOn ? formatPartialDate(book.finishedOn) : "No lo recuerdo"),
+    },
+    { label: "Lo leíste en", value: days !== null && formatDays(days) },
+    {
+      label: book.status === "want" ? "En tu lista desde" : "Añadido",
       value: new Date(book.addedAt).toLocaleDateString("es", {
         dateStyle: "medium",
       }),
@@ -40,13 +53,15 @@ export async function BookDetail({ id }: { id: string }) {
         >
           Editar libro
         </Link>
-        <ReadYearSelect
-          bookId={book.id}
-          readYear={book.readYear}
-          currentYear={currentYear}
-          variant="full"
+        {book.status === "reading" && (
+          <ReadingNow bookId={book.id} startedOn={book.startedOn} />
+        )}
+        {book.status === "want" && <ToReadPanel bookId={book.id} />}
+        <DeleteBookButton
+          id={book.id}
+          title={book.title}
+          backTo={book.status === "want" ? "/to-read" : "/library"}
         />
-        <DeleteBookButton id={book.id} title={book.title} />
       </aside>
 
       <div className="flex flex-col gap-6">
@@ -73,9 +88,12 @@ export async function BookDetail({ id }: { id: string }) {
                   );
                 })}
           </p>
-          <div className="mt-3">
-            <BookRating bookId={book.id} rating={book.rating} />
-          </div>
+          {/* Un libro que no se ha empezado no se califica. */}
+          {book.status !== "want" && (
+            <div className="mt-3">
+              <BookRating bookId={book.id} rating={book.rating} />
+            </div>
+          )}
         </header>
 
         {facts.length > 0 && (

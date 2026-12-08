@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState, useTransition } from "react";
 import { authorKey } from "@/lib/authors";
 import { saveBook } from "@/lib/collection-actions";
-import { readYearChoices } from "@/lib/read-year";
+import { localToday, type PartialDate, type ReadingStatus } from "@/lib/reading-date";
 import type { Book, Genre } from "@/lib/types";
 import { AuthorsInput } from "@/components/book-form/authors-input";
 import { BookCover } from "@/components/book/book-cover";
 import { CountryInput } from "@/components/book-form/country-input";
+import { ReadingDateInput } from "@/components/book-form/reading-date-input";
 import { StarRating } from "@/components/ui/star-rating";
 
 // Portadas pequeñas: se guardan en la base de datos y se envían por una Server Action.
@@ -41,6 +42,12 @@ function positiveInt(value: FormDataEntryValue | null) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+const STATUS_OPTIONS: { value: ReadingStatus; label: string }[] = [
+  { value: "read", label: "Ya lo leí" },
+  { value: "reading", label: "Lo estoy leyendo" },
+  { value: "want", label: "Quiero leerlo" },
+];
+
 const inputClass =
   "w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm outline-none focus:border-stone-900 dark:border-stone-700 dark:bg-stone-900 dark:focus:border-stone-100";
 const labelClass = "mb-1 block text-sm font-medium";
@@ -48,6 +55,8 @@ const labelClass = "mb-1 block text-sm font-medium";
 type Props = {
   /** El libro a editar. Omítelo para añadir uno nuevo. */
   book?: Book;
+  /** Estado con que empieza un libro nuevo: "want" para añadirlo a "Por leer". */
+  initialStatus?: ReadingStatus;
   currentYear: number;
   /** Los géneros configurables entre los que elegir. */
   genres: Genre[];
@@ -90,6 +99,7 @@ export function BookForm(props: Props) {
 
 function BookFormFields({
   book,
+  initialStatus = "read",
   currentYear,
   genres,
   authors,
@@ -102,12 +112,31 @@ function BookFormFields({
   // País por clave de autor: al elegir un autor conocido se completa su país.
   const [countries, setCountries] = useState(authorCountries);
   const [rating, setRating] = useState(book?.rating ?? null);
+  const [status, setStatus] = useState<ReadingStatus>(book?.status ?? initialStatus);
+  const [startedOn, setStartedOn] = useState<PartialDate | null>(
+    book?.startedOn ?? null,
+  );
+  // Un libro nuevo se da por leído este año; el mes y el día quedan por indicar.
+  const [finishedOn, setFinishedOn] = useState<PartialDate | null>(
+    book ? book.finishedOn : { year: currentYear, month: null, day: null },
+  );
   // Lo que muestra la portada: la URL de la portada guardada o un data URL recién redimensionado.
   const [coverImage, setCoverImage] = useState(book?.coverImage ?? null);
   // undefined: conserva la portada guardada; null: la quita; string: portada nueva.
   const [coverChange, setCoverChange] = useState<string | null | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  function changeStatus(next: ReadingStatus) {
+    setStatus(next);
+    // Lo normal es registrarlo el día que se empieza a leer.
+    if (next === "reading" && !startedOn) setStartedOn(localToday());
+    // Un libro de "Por leer" que se marca como leído se da por leído este año,
+    // como uno nuevo. Uno que ya estaba leído conserva su "No lo recuerdo".
+    if (next === "read" && !finishedOn && book && book.status !== "read") {
+      setFinishedOn({ year: currentYear, month: null, day: null });
+    }
+  }
 
   async function handleCoverChange(e: React.ChangeEvent<HTMLInputElement>) {
     const input = e.currentTarget;
@@ -145,12 +174,15 @@ function BookFormFields({
         // "" es "Sin especificar": borra el país.
         bookAuthors.map((a) => [a, countries[authorKey(a)] || null]),
       ),
-      rating: positiveInt(data.get("rating")),
+      // Lo que está por leer no se califica ni tiene fechas.
+      rating: status === "want" ? null : positiveInt(data.get("rating")),
       firstPublishYear: positiveInt(data.get("year")),
       pages: positiveInt(data.get("pages")),
       description: String(data.get("description") ?? "").trim() || null,
       notes: String(data.get("notes") ?? "").trim() || null,
-      readYear: positiveInt(data.get("readYear")),
+      status,
+      startedOn: status === "want" ? null : startedOn,
+      finishedOn: status === "read" ? finishedOn : null,
       genreId: positiveInt(data.get("genreId")),
       coverImage: coverChange,
     };
@@ -329,43 +361,85 @@ function BookFormFields({
           </select>
         </div>
 
-        <div>
-          <label htmlFor="readYear" className={labelClass}>
-            ¿Cuándo lo leíste?
-          </label>
-          <select
-            id="readYear"
-            name="readYear"
-            // Los libros nuevos usan este año por defecto.
-            defaultValue={book ? (book.readYear ?? "") : currentYear}
-            className={inputClass}
+        <fieldset className="flex flex-col gap-4 rounded-lg border border-stone-200 p-4 dark:border-stone-800">
+          <legend className="px-1 text-sm font-medium">Lectura</legend>
+          <div
+            role="radiogroup"
+            aria-label="Estado de lectura"
+            className="grid grid-cols-3 rounded-md border border-stone-300 p-0.5 dark:border-stone-700"
           >
-            {readYearChoices(currentYear).map((year) => (
-              <option key={year} value={year}>
-                {year}
-                {year === currentYear ? " (este año)" : ""}
-              </option>
+            {STATUS_OPTIONS.map((option) => (
+              <label
+                key={option.value}
+                className="cursor-pointer rounded px-3 py-1.5 text-center text-sm font-medium text-stone-600 has-checked:bg-stone-900 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-amber-400 dark:text-stone-400 dark:has-checked:bg-stone-100 dark:has-checked:text-stone-900"
+              >
+                <input
+                  type="radio"
+                  name="status"
+                  value={option.value}
+                  checked={status === option.value}
+                  onChange={() => changeStatus(option.value)}
+                  className="sr-only"
+                />
+                {option.label}
+              </label>
             ))}
-            <option value="">No lo recuerdo</option>
-          </select>
-          <p className="mt-1 text-xs text-stone-500">
-            Los libros leídos en otros años no cuentan en las estadísticas de
-            este año.
-          </p>
-        </div>
+          </div>
 
-        <div>
-          <p className={labelClass}>
-            Calificación{" "}
-            <span className="font-normal text-stone-500">(opcional)</span>
-          </p>
-          <StarRating
-            name="rating"
-            value={rating}
-            onChange={setRating}
-            size="lg"
-          />
-        </div>
+          {status === "read" && (
+            <ReadingDateInput
+              id="finishedOn"
+              legend="¿Cuándo lo terminaste?"
+              value={finishedOn}
+              onChange={setFinishedOn}
+              currentYear={currentYear}
+            />
+          )}
+          {status === "want" ? (
+            <p className="text-xs text-stone-500">
+              Se guarda en tu lista «Por leer», fuera de la biblioteca y de las
+              estadísticas. Cuando lo empieces o lo termines, márcalo desde su
+              página y pasará a la biblioteca.
+            </p>
+          ) : (
+            <>
+              <ReadingDateInput
+                id="startedOn"
+                legend={
+                  <>
+                    ¿Cuándo lo empezaste?
+                    {status === "read" && (
+                      <span className="font-normal text-stone-500"> (opcional)</span>
+                    )}
+                  </>
+                }
+                value={startedOn}
+                onChange={setStartedOn}
+                currentYear={currentYear}
+              />
+              <p className="text-xs text-stone-500">
+                Si no recuerdas el mes o el día, déjalos vacíos. Con el día de
+                inicio y de fin verás cuánto tardaste en leerlo; sin mes, el libro
+                no aparece en la gráfica por mes.
+              </p>
+            </>
+          )}
+        </fieldset>
+
+        {status !== "want" && (
+          <div>
+            <p className={labelClass}>
+              Calificación{" "}
+              <span className="font-normal text-stone-500">(opcional)</span>
+            </p>
+            <StarRating
+              name="rating"
+              value={rating}
+              onChange={setRating}
+              size="lg"
+            />
+          </div>
+        )}
 
         <div>
           <label htmlFor="description" className={labelClass}>
@@ -412,10 +486,18 @@ function BookFormFields({
               ? "Guardando…"
               : book
                 ? "Guardar cambios"
-                : "Añadir a mi biblioteca"}
+                : status === "want"
+                  ? "Añadir a Por leer"
+                  : "Añadir a mi biblioteca"}
           </button>
           <Link
-            href={book ? `/book/${book.id}` : "/library"}
+            href={
+              book
+                ? `/book/${book.id}`
+                : initialStatus === "want"
+                  ? "/to-read"
+                  : "/library"
+            }
             className="text-sm text-stone-600 hover:text-stone-900 hover:underline dark:text-stone-400 dark:hover:text-stone-100"
           >
             Cancelar

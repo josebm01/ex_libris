@@ -16,7 +16,7 @@ export default function NewBookPage() {
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Añadir un libro</h1>
         <p className="mt-1 text-stone-600 dark:text-stone-400">
-          Registra un libro que hayas leído.
+          Registra un libro que hayas leído o que estés leyendo.
         </p>
       </div>
       <Suspense fallback={<BookFormSkeleton />}>
