@@ -34,9 +34,8 @@ model Book {
   finishedPrecision DatePrecision? @map("finished_precision")
   /// Calificación del usuario, de 1 a 5 estrellas. Null si no lo ha calificado.
   rating            Int?
-  /// Género, elegido de la lista configurable. Null si no tiene.
-  genreId           Int?           @map("genre_id")
-  genre             Genre?         @relation(fields: [genreId], references: [id], onDelete: SetNull)
+  /// Géneros, elegidos de la lista configurable. Puede no tener ninguno.
+  genres            BookGenre[]
   /// Portada subida por el usuario (ya reducida en el navegador). Se sirve en /book/{id}/cover.
   coverImage        Bytes?         @map("cover_image")
   coverImageType    String?        @map("cover_image_type")
@@ -44,7 +43,6 @@ model Book {
   updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([userId, addedAt(sort: Desc)])
-  @@index([genreId])
   @@map("books")
 }
 
@@ -71,17 +69,29 @@ enum DatePrecision {
 
 /// Género literario. Cada usuario gestiona su propia lista en Ajustes; al
 /// registrarse recibe la lista inicial (ver DEFAULT_GENRES). Al borrar uno,
-/// sus libros quedan sin género.
+/// se quita de sus libros; ningún libro se borra.
 model Genre {
-  id        Int      @id @default(autoincrement())
-  userId    String   @map("user_id")
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        Int         @id @default(autoincrement())
+  userId    String      @map("user_id")
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   name      String
-  books     Book[]
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  books     BookGenre[]
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@unique([userId, name])
   @@map("genres")
+}
+
+/// Un género de un libro. Un libro puede tener varios.
+model BookGenre {
+  bookId  String @map("book_id") @db.Uuid
+  book    Book   @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  genreId Int    @map("genre_id")
+  genre   Genre  @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([bookId, genreId])
+  @@index([genreId])
+  @@map("book_genres")
 }
 
 /// Datos de un autor que no dependen del libro, como su país. Los libros
@@ -97,6 +107,9 @@ model Author {
   name      String
   /// Código ISO 3166-1 alfa-2 ("CO", "MX"…). Null si no se sabe.
   country   String?  @db.Char(2)
+  /// Foto subida por el usuario (ya recortada y reducida en el navegador). Se sirve en /author/photo?key=….
+  photo     Bytes?
+  photoType String?  @map("photo_type")
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@id([userId, key])
