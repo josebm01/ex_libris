@@ -1,6 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { SiteHeader } from "@/components/layout/site-header";
+import { SiteBottomNav, SiteHeader } from "@/components/layout/site-header";
 import { ThemeSync } from "@/components/layout/theme-switcher";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
@@ -24,6 +24,11 @@ export const metadata: Metadata = {
     "Registro personal de los libros que has leído.",
 };
 
+// cover: la barra inferior móvil usa env(safe-area-inset-bottom) para librar el indicador de inicio del iPhone.
+export const viewport: Viewport = {
+  viewportFit: "cover",
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // suppressHydrationWarning: el script de <head> puede poner data-theme antes de hidratar.
@@ -41,6 +46,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
           {children}
         </main>
+        <SiteBottomNav />
       </body>
     </html>
   );

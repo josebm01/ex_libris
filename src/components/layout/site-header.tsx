@@ -1,68 +1,107 @@
 import Link from "next/link";
 import { cache, Suspense } from "react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
-import { MobileNav } from "@/components/layout/mobile-nav";
+import { BottomNav, StaticBottomNav } from "@/components/layout/bottom-nav";
 import { NavLinks, StaticNavLinks } from "@/components/layout/nav-links";
 import { ThemeSwitcher } from "@/components/layout/theme-switcher";
 import { getCurrentUser, type SessionUser } from "@/lib/auth";
 import { getCollectionCount, getToReadCount } from "@/lib/collection";
 
-// Cada insignia se pinta dos veces (barra de escritorio y menú móvil): una consulta por petición.
+// Cada insignia se pinta dos veces (cabecera de escritorio y barra inferior móvil): una consulta por petición.
 const loadCollectionCount = cache(getCollectionCount);
 const loadToReadCount = cache(getToReadCount);
 
-async function CollectionCount() {
+type BadgeVariant = "inline" | "tab";
+
+/** En línea tras el texto del enlace, o como burbuja sobre el icono de la pestaña. */
+const badgeClass: Record<BadgeVariant, string> = {
+  inline: "ml-1.5 rounded-full px-1.5 py-0.5 text-[10px]",
+  tab: "absolute -top-1.5 left-full -ml-2 min-w-4 rounded-full px-1 text-center text-[9px] leading-4 ring-2 ring-stone-50 dark:ring-stone-950",
+};
+
+async function CollectionCount({ variant }: { variant: BadgeVariant }) {
   const count = await loadCollectionCount();
   if (count === 0) return null;
   return (
-    <span className="ml-1.5 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+    <span className={`${badgeClass[variant]} bg-emerald-600 font-semibold text-white`}>
       {count}
     </span>
   );
 }
 
-async function ToReadCount() {
+async function ToReadCount({ variant }: { variant: BadgeVariant }) {
   const count = await loadToReadCount();
   if (count === 0) return null;
   return (
-    <span className="ml-1.5 rounded-full bg-sky-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+    <span className={`${badgeClass[variant]} bg-sky-600 font-semibold text-white`}>
       {count}
     </span>
   );
 }
 
-/** Navegación y menú de usuario; sin sesión (en /login) solo el selector de tema. */
+function badges(variant: BadgeVariant) {
+  return {
+    count: (
+      <Suspense fallback={null}>
+        <CollectionCount variant={variant} />
+      </Suspense>
+    ),
+    toReadCount: (
+      <Suspense fallback={null}>
+        <ToReadCount variant={variant} />
+      </Suspense>
+    ),
+  };
+}
+
+/** Navegación (solo desde sm) y menú de usuario; sin sesión (en /login) solo el selector de tema. */
 async function SignedInNav() {
   const user = await getCurrentUser();
   if (!user) return <ThemeSwitcher hideLegend />;
 
-  const count = (
-    <Suspense fallback={null}>
-      <CollectionCount />
-    </Suspense>
-  );
-  
-  const toReadCount = (
-    <Suspense fallback={null}>
-      <ToReadCount />
-    </Suspense>
-  );
-
+  const props = badges("inline");
   return (
     <div className="flex items-center gap-2">
-      <nav className="hidden items-center gap-1 sm:flex">
+      <nav aria-label="Navegación principal" className="hidden items-center gap-1 sm:flex">
         {/* usePathname se suspende en /book/[id] (parámetro desconocido al compilar). */}
-        <Suspense fallback={<StaticNavLinks count={count} toReadCount={toReadCount} />}>
-          <NavLinks count={count} toReadCount={toReadCount} />
+        <Suspense fallback={<StaticNavLinks {...props} />}>
+          <NavLinks {...props} />
         </Suspense>
       </nav>
-      <MobileNav>
-        <Suspense fallback={<StaticNavLinks count={count} toReadCount={toReadCount} vertical />}>
-          <NavLinks count={count} toReadCount={toReadCount} vertical />
-        </Suspense>
-      </MobileNav>
       <UserMenu user={user} />
     </div>
+  );
+}
+
+async function SignedInBottomNav() {
+  const user = await getCurrentUser();
+  if (!user) return null;
+
+  const props = badges("tab");
+  return (
+    <>
+      {/* Reserva el alto de la barra para que no tape el final de la página. */}
+      <div aria-hidden className="h-[calc(4rem+env(safe-area-inset-bottom))] shrink-0 sm:hidden" />
+      <nav
+        aria-label="Navegación principal"
+        className="fixed inset-x-0 bottom-0 z-10 border-t border-stone-200 bg-stone-50/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden dark:border-stone-800 dark:bg-stone-950/95"
+      >
+        <div className="grid h-16 grid-cols-5 items-center">
+          <Suspense fallback={<StaticBottomNav {...props} />}>
+            <BottomNav {...props} />
+          </Suspense>
+        </div>
+      </nav>
+    </>
+  );
+}
+
+/** Barra de pestañas fija abajo en móvil (Inicio, Biblioteca, +, Por leer, Ajustes). */
+export function SiteBottomNav() {
+  return (
+    <Suspense fallback={null}>
+      <SignedInBottomNav />
+    </Suspense>
   );
 }
 
@@ -101,7 +140,7 @@ export function SiteHeader() {
           <span aria-hidden className="text-xl">
             📚
           </span>
-          <span className="hidden sm:inline">Ex Libris</span>
+          <span>Ex Libris</span>
         </Link>
         <Suspense fallback={null}>
           <SignedInNav />
