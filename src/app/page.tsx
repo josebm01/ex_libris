@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Bookshelf } from "@/components/library/bookshelf";
 import { EmptyLibrary } from "@/components/library/empty-library";
 import { LibrarySummary } from "@/components/stats/library-summary";
+import { getCurrentUser } from "@/lib/auth";
 import { getCollection } from "@/lib/collection";
 import { getLibraryStats } from "@/lib/stats";
 
@@ -13,9 +14,14 @@ export default function HomePage() {
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Tus lecturas</h1>
+          <h1 className="text-3xl font-bold tracking-tight">
+            {/* El nombre llega con la sesión; mientras tanto, el saludo sin él. */}
+            <Suspense fallback="¡Hola!">
+              <Greeting />
+            </Suspense>
+          </h1>
           <p className="mt-1 text-stone-600 dark:text-stone-400">
-            Lo que estás leyendo y un resumen de lo que has leído.
+            Qué bueno verte por aquí. Esto es lo que estás leyendo y un resumen de lo que has leído.
           </p>
         </div>
         <Link
@@ -30,6 +36,13 @@ export default function HomePage() {
       </Suspense>
     </div>
   );
+}
+
+/** "¡Hola, Jose!" con el primer nombre de la cuenta de Google. */
+async function Greeting() {
+  const user = await getCurrentUser();
+  const firstName = user?.name.trim().split(/\s+/)[0];
+  return firstName ? `¡Hola, ${firstName}!` : "¡Hola!";
 }
 
 async function Stats() {
