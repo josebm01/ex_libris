@@ -5,14 +5,15 @@ Registro personal en Next.js de los libros que has leído y de los que quieres l
 ## Funciones
 
 - **Cuentas**: se entra con Google. El registro está cerrado: solo entran los correos de `OWNER_EMAIL` y `ALLOWED_EMAILS`. Cada usuario ve y edita solo sus libros, sus géneros y sus autores.
-- **Registro manual**: título, autores (con su país), género, año de publicación, páginas, si ya lo leíste, lo estás leyendo o quieres leerlo, cuándo lo empezaste y cuándo lo terminaste, calificación de 1 a 5 estrellas, descripción/sinopsis, notas y portada.
+- **Registro manual**: título, autores (con su país), uno o varios géneros, año de publicación, páginas, si ya lo leíste, lo estás leyendo o quieres leerlo, cuándo lo empezaste y cuándo lo terminaste, calificación de 1 a 5 estrellas, descripción/sinopsis, notas y portada.
 - **Fechas de lectura**: el inicio y el fin admiten solo el año, año y mes, o la fecha completa, según lo que recuerdes; "Hoy" pone la fecha del día. Con día de inicio y de fin se muestra cuántos días tardaste. Un libro en lectura se termina desde su ficha con "Lo terminé hoy".
 - **País del autor**: se busca escribiendo, sin importar acentos ni mayúsculas, y también por nombres alternativos ("Holanda", "USA", "Inglaterra") o por código ("mx"). El país se guarda en el autor, no en el libro: aplica a todos sus libros.
+- **Foto del autor**: se sube desde la fila de cada autor en el formulario (clic en el círculo). Se recorta en cuadrado y se reduce a 256×256 en el navegador. Como el país, es del autor y aparece en la ficha de todos sus libros.
 - **Por leer**: una lista aparte con los libros que quieres leer. Se añaden con el mismo formulario (eligiendo "Quiero leerlo") y no cuentan en la biblioteca ni en las estadísticas. Desde la lista o desde la ficha, "Empezar hoy" lo pasa a la biblioteca como "Leyendo ahora" y "Lo terminé hoy" como leído; para otra fecha, se edita el libro y se elige "Ya lo leí".
-- **Inicio**: arriba, lo que estás leyendo. Debajo, estadísticas de lo que has terminado (total, leídos este año, autores distintos, páginas), libros por mes de los últimos 12 meses (solo los que tienen mes de fin), por género, autores más leídos, por año de lectura, por década de publicación, por calificación (con la media) y por país del autor. Debajo, los últimos añadidos.
+- **Inicio**: arriba, lo que estás leyendo. Debajo, estadísticas de lo que has terminado (total, leídos este año, autores distintos, páginas), libros por mes de los últimos 12 meses (solo los que tienen mes de fin), por género (un libro con varios cuenta en cada uno), autores más leídos, por año de lectura, por década de publicación, por calificación (con la media) y por país del autor. Debajo, los últimos añadidos.
 - **Biblioteca**: tus libros en un estante, vistos por la portada o por el lomo (`?view=spines`). Se puede filtrar por título, autor, año de lectura (o "Leyendo ahora", `?year=reading`), género o país del autor, y ordenar por fecha en que se añadió, fecha de lectura, título, autor, año de publicación o calificación.
 - **Detalle**: ficha del libro, con sus autores y su país, su descripción y notas. Muestra cuándo lo empezaste y lo terminaste. Desde ahí se califica con estrellas, se marca como terminado, se edita o se elimina.
-- **Ajustes**: gestiona tu lista de géneros (añadir, renombrar, eliminar). Cada usuario empieza con 18 géneros iniciales. Al eliminar un género, sus libros se quedan sin género; no se borra ningún libro.
+- **Ajustes**: gestiona tu lista de géneros (añadir, renombrar, eliminar). Cada usuario empieza con 18 géneros iniciales. Al eliminar un género, se quita de sus libros; no se borra ningún libro.
 
 ## Arrancar
 
@@ -58,8 +59,9 @@ URL: `postgresql://book_app:book_app@localhost:5435/book_app`. Sirve para cualqu
 | Tabla | Contenido |
 |---|---|
 | `books` | Un libro por fila, con id UUID y su dueño en `user_id`. Los autores van por nombre en `authors` (`text[]`). `status` es `want` (por leer: en la lista "Por leer", fuera de la biblioteca), `reading` o `read`. `started_on` y `finished_on` (`date`) son el inicio y el fin de la lectura, cada una con su precisión en `started_precision` / `finished_precision` (`year`, `month` o `day`): con `month` el día guardado es 1 de relleno, con `year` también el mes. Unos `CHECK` exigen que fecha y precisión vayan juntas, que el relleno sea siempre 1 que un libro en lectura no tenga fecha de fin y que uno por leer no tenga ninguna fecha. `rating` es la calificación de 1 a 5 (null sin calificar; un `CHECK` impide otros valores). La portada subida va en `cover_image` (`bytea`) y su tipo en `cover_image_type`. |
-| `authors` | Datos del autor que no dependen del libro: por ahora su país (`country`, código ISO 3166-1 de dos letras). La clave es (`user_id`, `key`), donde `key` es el nombre sin mayúsculas ni acentos, así que "García Márquez" y "garcia marquez" comparten país dentro de la biblioteca de cada usuario. |
-| `genres` | La lista de géneros de Ajustes de cada usuario (`user_id`); el nombre es único por usuario. Al registrarse, cada usuario recibe los 18 de `DEFAULT_GENRES` (`src/lib/genre.ts`). `books.genre_id` apunta aquí; al borrar un género queda en null. |
+| `authors` | Datos del autor que no dependen del libro: su país (`country`, código ISO 3166-1 de dos letras) y su foto (`photo`, `bytea`, con su tipo en `photo_type`; se sirve en `/author/photo?key=…`). La clave es (`user_id`, `key`), donde `key` es el nombre sin mayúsculas ni acentos, así que "García Márquez" y "garcia marquez" comparten país dentro de la biblioteca de cada usuario. |
+| `genres` | La lista de géneros de Ajustes de cada usuario (`user_id`); el nombre es único por usuario. Al registrarse, cada usuario recibe los 18 de `DEFAULT_GENRES` (`src/lib/genre.ts`). Los libros los enlazan por `book_genres`. |
+| `book_genres` | Los géneros de cada libro (`book_id`, `genre_id`); un libro puede tener varios o ninguno. Al borrar un libro o un género se borran sus filas. |
 | `users`, `sessions`, `accounts`, `verifications` | Tablas de Better Auth: usuarios, sesiones iniciadas, la cuenta de Google enlazada y los valores temporales del flujo de OAuth. Al borrar un usuario se borran en cascada sus libros, géneros, autores y sesiones. |
 
 Después de aplicar una migración, reinicia `npm run dev`. En desarrollo, el cliente de Prisma se queda en memoria entre recargas y no ve las columnas nuevas hasta reiniciar.
@@ -78,6 +80,7 @@ Después de aplicar una migración, reinicia `npm run dev`. En desarrollo, el cl
 | `/book/[id]` | Detalle de un libro. |
 | `/book/[id]/edit` | Editar un libro. |
 | `/book/[id]/cover` | Sirve la portada subida (con caché larga y `?v=` para invalidarla al cambiarla). |
+| `/author/photo?key=…` | Sirve la foto de un autor (la clave va en la query porque lleva espacios y signos; caché larga con `?v=`). |
 | `/settings` | Ajustes: gestión de géneros. |
 
 - `src/lib/auth.ts`: configuración de Better Auth (Google, sesiones en Postgres con su adaptador de Prisma, lista de correos permitidos, preparación de usuarios nuevos) y `requireUser()`.
