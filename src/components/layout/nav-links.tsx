@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const linkClass = (active: boolean) =>
-  `rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+  `flex items-center rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
     active
       ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
       : "text-stone-700 hover:bg-stone-200 dark:text-stone-300 dark:hover:bg-stone-800"
@@ -15,6 +15,8 @@ type Props = {
   count: React.ReactNode;
   /** Insignia con el número de libros por leer, renderizada en el servidor. */
   toReadCount: React.ReactNode;
+  /** En columna (menú móvil): el enlace de ajustes muestra también su texto. */
+  vertical?: boolean;
 };
 
 /** Enlaces sin estado activo, usados como fallback de Suspense. */
@@ -26,7 +28,7 @@ export function NavLinks(props: Props) {
   return <Links {...props} pathname={usePathname()} />;
 }
 
-function Links({ count, toReadCount, pathname }: Props & { pathname: string | null }) {
+function Links({ count, toReadCount, vertical = false, pathname }: Props & { pathname: string | null }) {
   return (
     <>
       <Link href="/" className={linkClass(pathname === "/")}>
@@ -53,7 +55,7 @@ function Links({ count, toReadCount, pathname }: Props & { pathname: string | nu
             <circle cx="12" cy="12" r="3" />
           </svg>
         </span>
-        <span className="sr-only">Ajustes</span>
+        <span className={vertical ? "ml-2" : "sr-only"}>Ajustes</span>
       </Link>
     </>
   );

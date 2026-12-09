@@ -1,13 +1,18 @@
 import Link from "next/link";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
+import { MobileNav } from "@/components/layout/mobile-nav";
 import { NavLinks, StaticNavLinks } from "@/components/layout/nav-links";
 import { ThemeSwitcher } from "@/components/layout/theme-switcher";
 import { getCurrentUser, type SessionUser } from "@/lib/auth";
 import { getCollectionCount, getToReadCount } from "@/lib/collection";
 
+// Cada insignia se pinta dos veces (barra de escritorio y menú móvil): una consulta por petición.
+const loadCollectionCount = cache(getCollectionCount);
+const loadToReadCount = cache(getToReadCount);
+
 async function CollectionCount() {
-  const count = await getCollectionCount();
+  const count = await loadCollectionCount();
   if (count === 0) return null;
   return (
     <span className="ml-1.5 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
@@ -17,7 +22,7 @@ async function CollectionCount() {
 }
 
 async function ToReadCount() {
-  const count = await getToReadCount();
+  const count = await loadToReadCount();
   if (count === 0) return null;
   return (
     <span className="ml-1.5 rounded-full bg-sky-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
@@ -36,19 +41,26 @@ async function SignedInNav() {
       <CollectionCount />
     </Suspense>
   );
+  
   const toReadCount = (
     <Suspense fallback={null}>
       <ToReadCount />
     </Suspense>
   );
+
   return (
     <div className="flex items-center gap-2">
-      <nav className="flex items-center gap-1">
+      <nav className="hidden items-center gap-1 sm:flex">
         {/* usePathname se suspende en /book/[id] (parámetro desconocido al compilar). */}
         <Suspense fallback={<StaticNavLinks count={count} toReadCount={toReadCount} />}>
           <NavLinks count={count} toReadCount={toReadCount} />
         </Suspense>
       </nav>
+      <MobileNav>
+        <Suspense fallback={<StaticNavLinks count={count} toReadCount={toReadCount} vertical />}>
+          <NavLinks count={count} toReadCount={toReadCount} vertical />
+        </Suspense>
+      </MobileNav>
       <UserMenu user={user} />
     </div>
   );
