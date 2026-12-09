@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useLayoutEffect, useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import {
   applyTheme,
   readStoredTheme,
@@ -50,88 +50,78 @@ export function ThemeSync() {
   return null;
 }
 
-// ---- Selector --------------------------------------------------------------
+// ---- Interruptor -----------------------------------------------------------
 
-const OPTIONS: { value: Theme; label: string; icon: React.ReactNode }[] = [
-  {
-    value: "system",
-    label: "Sistema",
-    icon: (
-      <>
-        <rect x="3" y="4" width="18" height="12" rx="2" />
-        <path d="M8 20h8M12 16v4" />
-      </>
-    ),
-  },
-  {
-    value: "light",
-    label: "Claro",
-    icon: (
-      <>
-        <circle cx="12" cy="12" r="4" />
-        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-      </>
-    ),
-  },
-  {
-    value: "dark",
-    label: "Oscuro",
-    icon: <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z" />,
-  },
-];
+const DARK_QUERY = "(prefers-color-scheme: dark)";
 
-type Props = {
-  /** Oculta la etiqueta "Tema" (sigue disponible para lectores de pantalla). */
-  hideLegend?: boolean;
-};
+function subscribeToSystem(listener: () => void) {
+  const media = window.matchMedia(DARK_QUERY);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
+}
+
+/** El tema elegido ("system" mientras no se toque el interruptor). */
+function useStoredTheme() {
+  return useSyncExternalStore(subscribe, readStoredTheme, () => "system" as const);
+}
 
 /**
- * Sistema / Claro / Oscuro como radios nativos, así las flechas del teclado
- * funcionan sin código extra. En el servidor no se conoce la preferencia, así
- * que hidrata con "Sistema" y se corrige justo después.
+ * Interruptor claro/oscuro: sol a la izquierda, luna a la derecha. Mientras no
+ * se toque sigue al sistema. La posición y los colores salen de la variante
+ * `dark:`, así se pinta bien desde el primer momento aunque el servidor no
+ * conozca el tema; solo `aria-checked` espera a hidratar.
  */
-export function ThemeSwitcher({ hideLegend = false }: Props) {
-  const theme = useSyncExternalStore(subscribe, readStoredTheme, () => "system" as const);
-  const name = useId();
+export function ThemeSwitcher() {
+  const stored = useStoredTheme();
+  const systemDark = useSyncExternalStore(
+    subscribeToSystem,
+    () => window.matchMedia(DARK_QUERY).matches,
+    () => false,
+  );
+  const isDark = stored === "dark" || (stored === "system" && systemDark);
 
   return (
-    <fieldset>
-      <legend
-        className={hideLegend ? "sr-only" : "mb-1.5 text-xs text-stone-500 dark:text-stone-400"}
-      >
-        Tema
-      </legend>
-      <div className="grid grid-cols-3 gap-0.5 rounded-md bg-stone-200/70 p-0.5 dark:bg-stone-800">
-        {OPTIONS.map((option) => (
-          <label
-            key={option.value}
-            title={option.label}
-            className="flex cursor-pointer items-center justify-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-stone-600 hover:text-stone-900 has-checked:bg-white has-checked:text-stone-900 has-checked:shadow-sm has-focus-visible:outline-2 has-focus-visible:outline-emerald-600 dark:text-stone-400 dark:hover:text-stone-100 dark:has-checked:bg-stone-600 dark:has-checked:text-white"
-          >
-            <input
-              type="radio"
-              name={name}
-              value={option.value}
-              checked={theme === option.value}
-              onChange={() => setTheme(option.value)}
-              className="sr-only"
-            />
-            <svg
-              aria-hidden
-              viewBox="0 0 24 24"
-              className="size-3.5 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              {option.icon}
-            </svg>
-            {option.label}
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={isDark}
+      aria-label="Modo oscuro"
+      title={isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
+      onClick={() => setTheme(isDark ? "light" : "dark")}
+      className="flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full bg-stone-800 p-1 shadow-inner transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 motion-reduce:transition-none dark:bg-stone-100"
+    >
+      <span className="flex size-6 items-center justify-center rounded-full bg-white text-stone-900 shadow transition-[translate,background-color] motion-reduce:transition-none dark:translate-x-6 dark:bg-stone-950 dark:text-white">
+        <svg
+          aria-hidden
+          viewBox="0 0 24 24"
+          className="size-4 dark:hidden"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        >
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+        <svg aria-hidden viewBox="0 0 24 24" className="hidden size-4 dark:block" fill="currentColor">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z" />
+        </svg>
+      </span>
+    </button>
+  );
+}
+
+/** "Usar el del sistema", solo cuando se eligió claro u oscuro con el interruptor. */
+export function ThemeSystemReset() {
+  const stored = useStoredTheme();
+  if (stored === "system") return null;
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme("system")}
+      className="w-full rounded px-3 py-2 text-left text-sm text-stone-700 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800"
+    >
+      Usar el tema del sistema
+    </button>
   );
 }

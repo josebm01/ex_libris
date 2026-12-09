@@ -3,7 +3,7 @@ import { cache, Suspense } from "react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { BottomNav, StaticBottomNav } from "@/components/layout/bottom-nav";
 import { NavLinks, StaticNavLinks } from "@/components/layout/nav-links";
-import { ThemeSwitcher } from "@/components/layout/theme-switcher";
+import { ThemeSwitcher, ThemeSystemReset } from "@/components/layout/theme-switcher";
 import { getCurrentUser, type SessionUser } from "@/lib/auth";
 import { getCollectionCount, getToReadCount } from "@/lib/collection";
 
@@ -54,10 +54,10 @@ function badges(variant: BadgeVariant) {
   };
 }
 
-/** Navegación (solo desde sm) y menú de usuario; sin sesión (en /login) solo el selector de tema. */
+/** Navegación (solo desde sm), interruptor de tema y menú de usuario; sin sesión (en /login) solo el interruptor. */
 async function SignedInNav() {
   const user = await getCurrentUser();
-  if (!user) return <ThemeSwitcher hideLegend />;
+  if (!user) return <ThemeSwitcher />;
 
   const props = badges("inline");
   return (
@@ -68,6 +68,7 @@ async function SignedInNav() {
           <NavLinks {...props} />
         </Suspense>
       </nav>
+      <ThemeSwitcher />
       <UserMenu user={user} />
     </div>
   );
@@ -105,7 +106,7 @@ export function SiteBottomNav() {
   );
 }
 
-/** La inicial del usuario; al abrirla muestra su nombre, su correo, el tema y "Cerrar sesión". */
+/** La inicial del usuario; al abrirla muestra su nombre, su correo y "Cerrar sesión" (y volver al tema del sistema si se eligió otro). */
 function UserMenu({ user }: { user: SessionUser }) {
   const initial = (user.name.trim() || user.email).charAt(0).toUpperCase();
   return (
@@ -121,10 +122,8 @@ function UserMenu({ user }: { user: SessionUser }) {
           <p className="truncate text-sm font-medium">{user.name}</p>
           <p className="truncate text-xs text-stone-500">{user.email}</p>
         </div>
-        <div className="border-b border-stone-200 px-3 py-2 dark:border-stone-800">
-          <ThemeSwitcher />
-        </div>
         <div className="pt-1">
+          <ThemeSystemReset />
           <SignOutButton />
         </div>
       </div>
