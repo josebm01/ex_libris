@@ -1,3 +1,4 @@
+import { authorKey } from "./authors";
 import type { Book } from "./types";
 
 export type MonthCount = {
@@ -11,6 +12,9 @@ export type MonthCount = {
 };
 
 export type NamedCount = { name: string; count: number };
+
+/** Un autor con cuántos libros suyos se han leído y su foto, si tiene. */
+export type AuthorCount = NamedCount & { photo: string | null };
 
 export type LibraryStats = {
   /**
@@ -27,7 +31,7 @@ export type LibraryStats = {
   /** Meses transcurridos este año, incluido el actual (1–12). */
   monthsThisYear: number;
   authorCount: number;
-  topAuthors: NamedCount[];
+  topAuthors: AuthorCount[];
   /** Suma de páginas de los libros que las tienen. */
   pages: number;
   booksWithPages: number;
@@ -43,7 +47,10 @@ export type LibraryStats = {
   readYears: { year: number | null; count: number }[];
   /** Libros por década de primera publicación, la más antigua primero. */
   decades: NamedCount[];
-  /** Libros por género, el más leído primero; nombre null = sin género. */
+  /**
+   * Libros por género, el más leído primero; nombre null = sin género. Un
+   * libro con varios géneros cuenta en cada uno.
+   */
   genres: { name: string | null; count: number }[];
   /** Libros por calificación, 5 estrellas primero; null = sin calificar. */
   ratings: { stars: number | null; count: number }[];
@@ -80,7 +87,7 @@ export function getLibraryStats(
   });
   const monthIndex = new Map(monthly.map((m, i) => [m.key, i]));
 
-  const authors = new Map<string, NamedCount>();
+  const authors = new Map<string, AuthorCount>();
   const decades = new Map<number, number>();
   const readYears = new Map<number | null, number>();
   const genres = new Map<string | null, number>();
@@ -99,8 +106,10 @@ export function getLibraryStats(
     const finished = book.finishedOn;
     const readYear = finished?.year ?? null;
     readYears.set(readYear, (readYears.get(readYear) ?? 0) + 1);
-    const genre = book.genre?.name ?? null;
-    genres.set(genre, (genres.get(genre) ?? 0) + 1);
+    // Un libro con varios géneros cuenta en cada uno.
+    for (const genre of book.genres.length > 0 ? book.genres.map((g) => g.name) : [null]) {
+      genres.set(genre, (genres.get(genre) ?? 0) + 1);
+    }
     if (readYear === year) thisYear++;
 
     ratings.set(book.rating, (ratings.get(book.rating) ?? 0) + 1);
@@ -122,14 +131,15 @@ export function getLibraryStats(
 
     // Agrupa variantes de escritura ("García Márquez" / "garcia marquez").
     for (const name of new Set(book.authors)) {
-      const id = name
-        .normalize("NFD")
-        .replace(/\p{Diacritic}/gu, "")
-        .toLocaleLowerCase("es")
-        .trim();
+      const id = authorKey(name);
+      const photo = book.authorPhotos[name] ?? null;
       const entry = authors.get(id);
-      if (entry) entry.count++;
-      else authors.set(id, { name, count: 1 });
+      if (entry) {
+        entry.count++;
+        entry.photo ??= photo;
+      } else {
+        authors.set(id, { name, count: 1, photo });
+      }
     }
 
     if (book.pages) {

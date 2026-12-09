@@ -32,7 +32,10 @@ export type Book = {
    * como aparece en `authors`.
    */
   authorCountries: Record<string, string>;
-  genre: Genre | null;
+  /** URL de la foto (/author/photo?key=…) de cada autor que la tiene, por nombre. */
+  authorPhotos: Record<string, string>;
+  /** En orden alfabético; vacío si no tiene. */
+  genres: Genre[];
   /** Fecha ISO de cuándo se añadió. */
   addedAt: string;
 };
@@ -56,7 +59,14 @@ export type BookInput = {
    * es del autor, así que aplica a todos sus libros.
    */
   authorCountries: Record<string, string | null>;
-  genreId: number | null;
+  /**
+   * Fotos de autor que cambian, por nombre de autor: un data URL la reemplaza
+   * y null la quita. Un autor que no venga conserva la suya. Como el país, la
+   * foto es del autor.
+   */
+  authorPhotos?: Record<string, string | null>;
+  /** Ids de géneros del usuario; vacío para ninguno. */
+  genreIds: number[];
   /** Una portada nueva como data URL, null para quitarla, undefined para conservarla. */
   coverImage?: string | null;
 };

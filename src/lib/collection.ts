@@ -22,7 +22,7 @@ const bookSelect = {
   finishedOn: true,
   finishedPrecision: true,
   rating: true,
-  genre: { select: { id: true, name: true } },
+  genres: { select: { genre: { select: { id: true, name: true } } } },
   coverImageType: true,
   addedAt: true,
   updatedAt: true,
@@ -42,40 +42,60 @@ type BookRow = {
   finishedOn: Date | null;
   finishedPrecision: DatePrecision | null;
   rating: number | null;
-  genre: Genre | null;
+  genres: { genre: Genre }[];
   coverImageType: string | null;
   addedAt: Date;
   updatedAt: Date;
 };
 
-/** Clave de autor (ver authorKey) → código de país, para los autores que lo tienen. */
-type CountriesByKey = Map<string, string>;
+/** Lo que se sabe de un autor: su país y la URL de su foto, si los tiene. */
+type AuthorInfo = { country: string | null; photo: string | null };
+
+/** Clave de autor (ver authorKey) → sus datos, para los autores que tienen alguno. */
+type AuthorsByKey = Map<string, AuthorInfo>;
+
+/** URL con versión, para que el navegador guarde la foto en caché hasta que cambie. */
+function authorPhotoUrl(key: string, updatedAt: Date) {
+  return `/author/photo?${new URLSearchParams({ key, v: String(updatedAt.getTime()) })}`;
+}
 
 /**
- * Los países conocidos de los autores dados del usuario, o de todos sus
- * autores si no se indican.
+ * El país y la foto de los autores dados del usuario, o de todos sus autores
+ * si no se indican.
  */
-async function getCountriesByKey(
+async function getAuthorsByKey(
   userId: string,
   names?: string[],
-): Promise<CountriesByKey> {
+): Promise<AuthorsByKey> {
   if (names?.length === 0) return new Map();
   const rows = await prisma.author.findMany({
     where: {
       userId,
-      country: { not: null },
+      OR: [{ country: { not: null } }, { photoType: { not: null } }],
       ...(names ? { key: { in: names.map(authorKey) } } : {}),
     },
-    select: { key: true, country: true },
+    select: { key: true, country: true, photoType: true, updatedAt: true },
   });
-  return new Map(rows.map((r) => [r.key, r.country!]));
+  return new Map(
+    rows.map((r) => [
+      r.key,
+      {
+        country: r.country,
+        photo: r.photoType ? authorPhotoUrl(r.key, r.updatedAt) : null,
+      },
+    ]),
+  );
 }
 
-function toBook(row: BookRow, countries: CountriesByKey): Book {
+const byName = (a: Genre, b: Genre) => a.name.localeCompare(b.name, "es");
+
+function toBook(row: BookRow, authors: AuthorsByKey): Book {
   const authorCountries: Record<string, string> = {};
+  const authorPhotos: Record<string, string> = {};
   for (const name of row.authors) {
-    const country = countries.get(authorKey(name));
-    if (country) authorCountries[name] = country;
+    const info = authors.get(authorKey(name));
+    if (info?.country) authorCountries[name] = info.country;
+    if (info?.photo) authorPhotos[name] = info.photo;
   }
   return {
     id: row.id,
@@ -95,7 +115,8 @@ function toBook(row: BookRow, countries: CountriesByKey): Book {
     finishedOn: fromDbDate(row.finishedOn, row.finishedPrecision),
     rating: row.rating,
     authorCountries,
-    genre: row.genre,
+    authorPhotos,
+    genres: row.genres.map((g) => g.genre).sort(byName),
   };
 }
 
@@ -109,15 +130,15 @@ const TO_READ = { status: "want" } as const;
 
 async function getBooks(where: typeof IN_LIBRARY | typeof TO_READ): Promise<Book[]> {
   const { id: userId } = await requireUser();
-  const [rows, countries] = await Promise.all([
+  const [rows, authors] = await Promise.all([
     prisma.book.findMany({
       where: { userId, ...where },
       select: bookSelect,
       orderBy: { addedAt: "desc" },
     }),
-    getCountriesByKey(userId),
+    getAuthorsByKey(userId),
   ]);
-  return rows.map((row) => toBook(row, countries));
+  return rows.map((row) => toBook(row, authors));
 }
 
 /** Los libros de la biblioteca, los añadidos más recientemente primero. */
@@ -139,7 +160,7 @@ export async function getCollectionBook(id: string): Promise<Book | null> {
     select: bookSelect,
   });
   if (!row) return null;
-  return toBook(row, await getCountriesByKey(userId, row.authors));
+  return toBook(row, await getAuthorsByKey(userId, row.authors));
 }
 
 export async function getCollectionCount(): Promise<number> {
@@ -151,8 +172,6 @@ export async function getToReadCount(): Promise<number> {
   const { id: userId } = await requireUser();
   return prisma.book.count({ where: { userId, ...TO_READ } });
 }
-
-const byName = (a: Genre, b: Genre) => a.name.localeCompare(b.name, "es");
 
 /** Los géneros del usuario, en orden alfabético. */
 export async function getGenres(): Promise<Genre[]> {
@@ -204,7 +223,22 @@ export async function getAuthors(): Promise<string[]> {
  */
 export async function getAuthorCountries(): Promise<Record<string, string>> {
   const { id: userId } = await requireUser();
-  return Object.fromEntries(await getCountriesByKey(userId));
+  const authors = await getAuthorsByKey(userId);
+  return Object.fromEntries(
+    [...authors].flatMap(([key, a]) => (a.country ? [[key, a.country]] : [])),
+  );
+}
+
+/**
+ * La URL de la foto de cada autor del usuario que la tiene, por clave de
+ * autor: el formulario la muestra al elegir el autor.
+ */
+export async function getAuthorPhotos(): Promise<Record<string, string>> {
+  const { id: userId } = await requireUser();
+  const authors = await getAuthorsByKey(userId);
+  return Object.fromEntries(
+    [...authors].flatMap(([key, a]) => (a.photo ? [[key, a.photo]] : [])),
+  );
 }
 
 /** El año actual, leído en el momento de la petición. */
@@ -228,4 +262,18 @@ export async function getCover(
   });
   if (!row?.coverImage || !row.coverImageType) return null;
   return { data: row.coverImage, type: row.coverImageType };
+}
+
+/** La foto de un autor del usuario, por su clave. Sin sesión o sin foto, null. */
+export async function getAuthorPhoto(
+  key: string,
+): Promise<{ data: Uint8Array<ArrayBuffer>; type: string } | null> {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const row = await prisma.author.findUnique({
+    where: { userId_key: { userId: user.id, key } },
+    select: { photo: true, photoType: true },
+  });
+  if (!row?.photo || !row.photoType) return null;
+  return { data: row.photo, type: row.photoType };
 }

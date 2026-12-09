@@ -26,9 +26,11 @@ import type { BookInput } from "./types";
 const MAX_TITLE = 300;
 const MAX_AUTHOR = 200;
 const MAX_AUTHORS = 20;
+const MAX_BOOK_GENRES = 100;
 const MAX_DESCRIPTION = 10_000;
 const MAX_NOTES = 10_000;
 const MAX_COVER_BYTES = 512 * 1024;
+const MAX_AUTHOR_PHOTO_BYTES = 256 * 1024;
 const COVER_DATA_URL = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
 
 function text(value: unknown, max: number): string | null {
@@ -44,6 +46,21 @@ function int(value: unknown, max: number): number | null {
     value <= max
     ? value
     : null;
+}
+
+/**
+ * Ids de género, cada uno una vez. Sin valor, ninguno; null si no es una
+ * lista de ids. Que sean del usuario se comprueba aparte.
+ */
+function genreIdList(value: unknown): number[] | null {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > MAX_BOOK_GENRES) return null;
+  const ids = new Set<number>();
+  for (const id of value) {
+    if (int(id, 2_147_483_647) === null) return null;
+    ids.add(id);
+  }
+  return [...ids];
 }
 
 /** Autores limpios y no vacíos, cada uno una vez (sin importar mayúsculas ni acentos). */
@@ -136,19 +153,61 @@ function authorCountries(value: unknown, names: string[]) {
   });
 }
 
-function parseCover(dataUrl: string) {
-  
+/** Una imagen JPEG, PNG o WebP enviada como data URL, si no pasa de `maxBytes`. */
+function parseImage(dataUrl: unknown, maxBytes: number) {
+  if (typeof dataUrl !== "string") return null;
   const match = COVER_DATA_URL.exec(dataUrl);
 
   if (!match) return null;
   const data = new Uint8Array(Buffer.from(match[2], "base64"));
-  if (data.byteLength === 0 || data.byteLength > MAX_COVER_BYTES) return null;
-  
+  if (data.byteLength === 0 || data.byteLength > maxBytes) return null;
+
+  return { data, type: match[1] };
+}
+
+function parseCover(dataUrl: string) {
+  const image = parseImage(dataUrl, MAX_COVER_BYTES);
+  if (!image) return null;
+
   return { 
-    coverImage: data, 
-    coverImageType: match[1] 
+    coverImage: image.data, 
+    coverImageType: image.type 
   };
 
+}
+
+/** La foto nueva de un autor, o ambos null para quitarla. */
+type AuthorPhoto =
+  | { photo: Uint8Array<ArrayBuffer>; photoType: string }
+  | { photo: null; photoType: null };
+
+/**
+ * Las fotos enviadas para los autores del libro, por clave de autor: una
+ * imagen la reemplaza y null la quita. Un autor que no venga conserva la
+ * suya. Lanza InvalidInput si alguna imagen no es válida.
+ */
+function authorPhotos(value: unknown, names: string[]): Map<string, AuthorPhoto> {
+  const sent = new Map<string, AuthorPhoto>();
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    for (const [name, dataUrl] of Object.entries(value)) {
+      if (dataUrl === null) {
+        sent.set(authorKey(name), { photo: null, photoType: null });
+        continue;
+      }
+      const image = parseImage(dataUrl, MAX_AUTHOR_PHOTO_BYTES);
+      if (!image) {
+        throw new InvalidInput(`La foto de ${name} no es válida o es demasiado grande.`);
+      }
+      sent.set(authorKey(name), { photo: image.data, photoType: image.type });
+    }
+  }
+  // Solo los autores del libro: no se puede cambiar la foto de otro autor desde aquí.
+  return new Map(
+    names.flatMap((name) => {
+      const photo = sent.get(authorKey(name));
+      return photo ? [[authorKey(name), photo] as const] : [];
+    }),
+  );
 }
 
 /**
@@ -293,20 +352,25 @@ export async function saveBook(
     return { ok: false, error: "La calificación no es válida." };
   }
 
-  const genreId = input.genreId ?? null;
-  if (genreId !== null) {
-    const genre = Number.isInteger(genreId)
-      ? await prisma.genre.findFirst({
-          where: { id: genreId, userId },
-          select: { id: true },
-        })
-      : null;
-    if (!genre) {
-      return { ok: false, error: "Ese género ya no existe. Elige otro." };
+  const genreIds = genreIdList(input.genreIds);
+  if (genreIds === null) return { ok: false, error: "Los géneros no son válidos." };
+  if (genreIds.length > 0) {
+    const owned = await prisma.genre.count({ where: { id: { in: genreIds }, userId } });
+    if (owned !== genreIds.length) {
+      return { ok: false, error: "Alguno de esos géneros ya no existe. Revisa la lista." };
     }
   }
 
   const bookAuthors = authors(input.authors);
+
+  // Se valida antes de guardar el libro, para no guardarlo a medias.
+  let photos: Map<string, AuthorPhoto>;
+  try {
+    photos = authorPhotos(input.authorPhotos, bookAuthors);
+  } catch (e) {
+    if (e instanceof InvalidInput) return { ok: false, error: e.message };
+    throw e;
+  }
   
   const data = {
     title,
@@ -321,15 +385,15 @@ export async function saveBook(
     finishedOn: finishedCols.on,
     finishedPrecision: finishedCols.precision,
     rating: stars,
-    genreId,
     ...cover,
   };
+  const bookGenres = genreIds.map((genreId) => ({ genreId }));
 
   let bookId: string;
   if (id === null) {
     
     ({ id: bookId } = await prisma.book.create({
-      data: { ...data, userId },
+      data: { ...data, userId, genres: { createMany: { data: bookGenres } } },
       select: { id: true },
     }));
 
@@ -337,23 +401,40 @@ export async function saveBook(
 
     bookId = id;
 
-    const { count } = await prisma.book.updateMany({ where: { id, userId }, data });
-    if (count === 0) return { 
+    // Los géneros se reemplazan junto con el libro: o cambia todo o nada.
+    const updated = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.book.updateMany({ where: { id, userId }, data });
+      if (count === 0) return false;
+      await tx.bookGenre.deleteMany({ where: { bookId: id } });
+      await tx.bookGenre.createMany({
+        data: bookGenres.map((g) => ({ ...g, bookId: id })),
+      });
+      return true;
+    });
+    if (!updated) return { 
       ok: false, 
       error: "Este libro ya no existe." 
     };
 
   }
 
-  // El país es del autor, compartido por todos los libros del usuario.
-  const countries = authorCountries(input.authorCountries, bookAuthors);
-  if (countries.length > 0) {
+  // El país y la foto son del autor, compartidos por todos los libros del usuario.
+  // Por clave de autor: solo lo que cambia (un autor sin cambios no se toca).
+  const changes = new Map<string, { name: string; country?: string | null } & Partial<AuthorPhoto>>();
+  for (const { key, name, country } of authorCountries(input.authorCountries, bookAuthors)) {
+    changes.set(key, { name, country });
+  }
+  for (const [key, photo] of photos) {
+    const name = bookAuthors.find((a) => authorKey(a) === key)!;
+    changes.set(key, { ...changes.get(key), name, ...photo });
+  }
+  if (changes.size > 0) {
     await prisma.$transaction(
-      countries.map(({ key, name, country }) =>
+      [...changes].map(([key, author]) =>
         prisma.author.upsert({
           where: { userId_key: { userId, key } },
-          create: { userId, key, name, country },
-          update: { name, country },
+          create: { userId, key, ...author },
+          update: author,
         }),
       ),
     );
