@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getCollectionBook } from "@/lib/collection";
 import { countryFlag, countryName } from "@/lib/countries";
 import { formatDays, formatPartialDate, readingDays } from "@/lib/reading-date";
+import { AuthorAvatar } from "@/components/book/author-avatar";
 import { BookCover } from "@/components/book/book-cover";
 import { BookRating } from "@/components/book/book-rating";
 import { DeleteBookButton } from "@/components/book/delete-book-button";
@@ -15,7 +16,10 @@ export async function BookDetail({ id }: { id: string }) {
   const days = readingDays(book.startedOn, book.finishedOn);
 
   const facts = [
-    { label: "Género", value: book.genre?.name },
+    {
+      label: book.genres.length > 1 ? "Géneros" : "Género",
+      value: book.genres.map((g) => g.name).join(", "),
+    },
     { label: "Publicación", value: book.firstPublishYear?.toString() },
     { label: "Páginas", value: book.pages?.toLocaleString("es") },
     // Lo que se está leyendo muestra su inicio en el panel "Leyendo ahora".
@@ -69,25 +73,38 @@ export async function BookDetail({ id }: { id: string }) {
           <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
             {book.title}
           </h1>
-          <p className="mt-2 text-lg text-stone-700 dark:text-stone-300">
-            {book.authors.length === 0
-              ? "Autor desconocido"
-              : book.authors.map((author, i) => {
-                  const country = book.authorCountries[author];
-                  return (
-                    <span key={author}>
-                      {i > 0 && ", "}
+          {book.authors.length === 0 ? (
+            <p className="mt-2 text-lg text-stone-700 dark:text-stone-300">
+              Autor desconocido
+            </p>
+          ) : (
+            <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-3 text-lg text-stone-700 dark:text-stone-300">
+              {book.authors.map((author) => {
+                const country = book.authorCountries[author];
+                return (
+                  <li key={author} className="flex items-center gap-3">
+                    {/* Las iniciales miden 0.7em: este tamaño las escala con el círculo. */}
+                    <div className="text-2xl">
+                      <AuthorAvatar
+                        name={author}
+                        src={book.authorPhotos[author]}
+                        className="size-16"
+                      />
+                    </div>
+                    <span className="flex flex-col leading-tight">
                       {author}
                       {country && (
-                        <span className="ml-1.5 text-base text-stone-500">
+                        <span className="text-sm text-stone-500">
                           <span aria-hidden>{countryFlag(country)} </span>
                           {countryName(country)}
                         </span>
                       )}
                     </span>
-                  );
-                })}
-          </p>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           {/* Un libro que no se ha empezado no se califica. */}
           {book.status !== "want" && (
             <div className="mt-3">

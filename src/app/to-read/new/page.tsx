@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { BookForm, BookFormSkeleton } from "@/components/book-form/book-form";
 import {
   getAuthorCountries,
+  getAuthorPhotos,
   getAuthors,
   getCurrentYear,
   getGenres,
@@ -29,11 +30,12 @@ export default function NewToReadPage() {
 }
 
 async function NewToReadForm() {
-  const [currentYear, genres, authors, authorCountries] = await Promise.all([
+  const [currentYear, genres, authors, authorCountries, authorPhotos] = await Promise.all([
     getCurrentYear(),
     getGenres(),
     getAuthors(),
     getAuthorCountries(),
+    getAuthorPhotos(),
   ]);
   return (
     <BookForm
@@ -42,6 +44,7 @@ async function NewToReadForm() {
       genres={genres}
       authors={authors}
       authorCountries={authorCountries}
+      authorPhotos={authorPhotos}
     />
   );
 }

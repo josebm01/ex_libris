@@ -5,6 +5,7 @@ import { BookForm, BookFormSkeleton } from "@/components/book-form/book-form";
 import { MissingBook } from "@/components/book/book-detail";
 import {
   getAuthorCountries,
+  getAuthorPhotos,
   getAuthors,
   getCollectionBook,
   getCurrentYear,
@@ -38,13 +39,14 @@ async function EditBookFormForParams({
   params: PageProps<"/book/[id]/edit">["params"];
 }) {
   const { id } = await params;
-  const [book, currentYear, genres, authors, authorCountries] =
+  const [book, currentYear, genres, authors, authorCountries, authorPhotos] =
     await Promise.all([
       getCollectionBook(id),
       getCurrentYear(),
       getGenres(),
       getAuthors(),
       getAuthorCountries(),
+      getAuthorPhotos(),
     ]);
   if (!book) return <MissingBook />;
   return (
@@ -55,6 +57,7 @@ async function EditBookFormForParams({
       genres={genres}
       authors={authors}
       authorCountries={authorCountries}
+      authorPhotos={authorPhotos}
     />
   );
 }

@@ -9,6 +9,7 @@ import { localToday, type PartialDate, type ReadingStatus } from "@/lib/reading-
 import type { Book, Genre } from "@/lib/types";
 import { AuthorsInput } from "@/components/book-form/authors-input";
 import { BookCover } from "@/components/book/book-cover";
+import { AuthorPhotoInput } from "@/components/book-form/author-photo-input";
 import { CountryInput } from "@/components/book-form/country-input";
 import { ReadingDateInput } from "@/components/book-form/reading-date-input";
 import { StarRating } from "@/components/ui/star-rating";
@@ -64,6 +65,8 @@ type Props = {
   authors: string[];
   /** País conocido de cada autor, indexado por clave de autor (ver authorKey). */
   authorCountries: Record<string, string>;
+  /** URL de la foto de cada autor que la tiene, indexada por clave de autor. */
+  authorPhotos: Record<string, string>;
 };
 
 /**
@@ -104,6 +107,7 @@ function BookFormFields({
   genres,
   authors,
   authorCountries,
+  authorPhotos,
   onSaved,
 }: Props & { onSaved: () => void }) {
   const router = useRouter();
@@ -111,6 +115,10 @@ function BookFormFields({
   const [selectedAuthors, setSelectedAuthors] = useState(book?.authors ?? []);
   // País por clave de autor: al elegir un autor conocido se completa su país.
   const [countries, setCountries] = useState(authorCountries);
+  // Foto que se muestra por clave de autor: la guardada o una recién elegida.
+  const [photos, setPhotos] = useState<Record<string, string | null>>(authorPhotos);
+  // Solo las fotos que cambian: data URL nueva o null para quitarla.
+  const [photoChanges, setPhotoChanges] = useState<Record<string, string | null>>({});
   const [rating, setRating] = useState(book?.rating ?? null);
   const [status, setStatus] = useState<ReadingStatus>(book?.status ?? initialStatus);
   const [startedOn, setStartedOn] = useState<PartialDate | null>(
@@ -174,6 +182,11 @@ function BookFormFields({
         // "" es "Sin especificar": borra el país.
         bookAuthors.map((a) => [a, countries[authorKey(a)] || null]),
       ),
+      authorPhotos: Object.fromEntries(
+        bookAuthors
+          .filter((a) => authorKey(a) in photoChanges)
+          .map((a) => [a, photoChanges[authorKey(a)]]),
+      ),
       // Lo que está por leer no se califica ni tiene fechas.
       rating: status === "want" ? null : positiveInt(data.get("rating")),
       firstPublishYear: positiveInt(data.get("year")),
@@ -183,7 +196,10 @@ function BookFormFields({
       status,
       startedOn: status === "want" ? null : startedOn,
       finishedOn: status === "read" ? finishedOn : null,
-      genreId: positiveInt(data.get("genreId")),
+      genreIds: data
+        .getAll("genreIds")
+        .map(positiveInt)
+        .filter((id) => id !== null),
       coverImage: coverChange,
     };
 
@@ -275,8 +291,18 @@ function BookFormFields({
                 return (
                   <div
                     key={key}
-                    className="grid grid-cols-[minmax(0,1fr)_minmax(0,15rem)] items-center gap-3"
+                    className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,15rem)] items-center gap-3"
                   >
+                    <AuthorPhotoInput
+                      author={author}
+                      src={photos[key] ?? null}
+                      onChange={(dataUrl) => {
+                        setPhotos({ ...photos, [key]: dataUrl });
+                        setPhotoChanges({ ...photoChanges, [key]: dataUrl });
+                        setError(null);
+                      }}
+                      onError={setError}
+                    />
                     <label
                       htmlFor={`country-${i}`}
                       className="truncate text-sm text-stone-600 dark:text-stone-400"
@@ -296,7 +322,7 @@ function BookFormFields({
                 );
               })}
               <p className="text-xs text-stone-500">
-                El país se guarda en el autor: aplica a todos sus libros.
+                El país y la foto se guardan en el autor: aplican a todos sus libros.
               </p>
             </div>
           )}
@@ -334,11 +360,12 @@ function BookFormFields({
           </div>
         </div>
 
-        <div>
-          <div className="mb-1 flex items-baseline justify-between gap-2">
-            <label htmlFor="genreId" className="text-sm font-medium">
-              Género
-            </label>
+        <div role="group" aria-labelledby="genres-label">
+          <div className="mb-2 flex items-baseline justify-between gap-2">
+            <span id="genres-label" className="text-sm font-medium">
+              Géneros{" "}
+              <span className="font-normal text-stone-500">(elige los que quieras)</span>
+            </span>
             <Link
               href="/settings"
               className="text-xs text-stone-500 underline hover:text-stone-900 dark:hover:text-stone-100"
@@ -346,19 +373,29 @@ function BookFormFields({
               Gestionar géneros
             </Link>
           </div>
-          <select
-            id="genreId"
-            name="genreId"
-            defaultValue={book?.genre?.id ?? ""}
-            className={inputClass}
-          >
-            <option value="">Sin género</option>
-            {genres.map((genre) => (
-              <option key={genre.id} value={genre.id}>
-                {genre.name}
-              </option>
-            ))}
-          </select>
+          {genres.length === 0 ? (
+            <p className="text-sm text-stone-500">
+              No tienes géneros. Puedes crearlos en Ajustes.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {genres.map((genre) => (
+                <label
+                  key={genre.id}
+                  className="cursor-pointer rounded-full border border-stone-300 px-3 py-1 text-sm text-stone-700 select-none hover:border-stone-500 has-checked:border-stone-900 has-checked:bg-stone-900 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-amber-400 dark:border-stone-700 dark:text-stone-300 dark:hover:border-stone-500 dark:has-checked:border-stone-100 dark:has-checked:bg-stone-100 dark:has-checked:text-stone-900"
+                >
+                  <input
+                    type="checkbox"
+                    name="genreIds"
+                    value={genre.id}
+                    defaultChecked={book?.genres.some((g) => g.id === genre.id)}
+                    className="sr-only"
+                  />
+                  {genre.name}
+                </label>
+              ))}
+            </div>
+          )}
         </div>
 
         <fieldset className="flex flex-col gap-4 rounded-lg border border-stone-200 p-4 dark:border-stone-800">
