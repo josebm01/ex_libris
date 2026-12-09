@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SettingsIcon } from "@/components/layout/nav-icons";
 
 const linkClass = (active: boolean) =>
   `flex items-center rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
@@ -46,12 +45,6 @@ function Links({ count, toReadCount, pathname }: Props & { pathname: string | nu
       </Link>
       <Link href="/book/new" className={linkClass(pathname === "/book/new")}>
         + Añadir
-      </Link>
-      <Link href="/settings" title="Ajustes" className={linkClass(pathname === "/settings")}>
-        <span aria-hidden className="flex h-5 items-center">
-          <SettingsIcon className="h-4 w-4" />
-        </span>
-        <span className="sr-only">Ajustes</span>
       </Link>
     </>
   );

@@ -2,8 +2,10 @@ import Link from "next/link";
 import { cache, Suspense } from "react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { BottomNav, StaticBottomNav } from "@/components/layout/bottom-nav";
+import { SettingsIcon } from "@/components/layout/nav-icons";
 import { NavLinks, StaticNavLinks } from "@/components/layout/nav-links";
 import { ThemeSwitcher, ThemeSystemReset } from "@/components/layout/theme-switcher";
+import { UserMenuLink } from "@/components/layout/user-menu-link";
 import { getCurrentUser, type SessionUser } from "@/lib/auth";
 import { getCollectionCount, getToReadCount } from "@/lib/collection";
 
@@ -106,7 +108,7 @@ export function SiteBottomNav() {
   );
 }
 
-/** La inicial del usuario; al abrirla muestra su nombre, su correo y "Cerrar sesión" (y volver al tema del sistema si se eligió otro). */
+/** La inicial del usuario; al abrirla muestra su nombre, su correo, los ajustes y "Cerrar sesión" (y volver al tema del sistema si se eligió otro). */
 function UserMenu({ user }: { user: SessionUser }) {
   const initial = (user.name.trim() || user.email).charAt(0).toUpperCase();
   return (
@@ -123,6 +125,10 @@ function UserMenu({ user }: { user: SessionUser }) {
           <p className="truncate text-xs text-stone-500">{user.email}</p>
         </div>
         <div className="pt-1">
+          <UserMenuLink href="/settings">
+            <SettingsIcon className="size-4" />
+            Ajustes
+          </UserMenuLink>
           <ThemeSystemReset />
           <SignOutButton />
         </div>
