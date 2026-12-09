@@ -49,8 +49,8 @@ async function Library({
   const layout: LibraryLayout =
     view === "spines" || vista === "lomos"
       ? "spines"
-      : view === "list"
-        ? "list"
+      : view === "list" || view === "authors"
+        ? view
         : "covers";
 
   // ?year=2026, ?year=none (sin año de lectura) o ?year=reading (leyendo

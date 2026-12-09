@@ -74,7 +74,7 @@ export function GenreManager({ genres }: { genres: GenreWithCount[] }) {
       )}
       <p className="text-xs text-stone-500">
         {genres.length} {genres.length === 1 ? "género" : "géneros"}. Al
-        eliminar uno, sus libros se quedan sin género; no se borra ningún libro.
+        eliminar uno, se quita de sus libros; no se borra ningún libro.
       </p>
     </div>
   );
@@ -106,7 +106,7 @@ function GenreRow({ genre }: { genre: GenreWithCount }) {
   function handleDelete() {
     const message =
       genre.bookCount > 0
-        ? `¿Eliminar “${genre.name}”? ${genre.bookCount === 1 ? "1 libro se quedará" : `${genre.bookCount} libros se quedarán`} sin género.`
+        ? `¿Eliminar “${genre.name}”? Se quitará de ${genre.bookCount === 1 ? "1 libro" : `${genre.bookCount} libros`}.`
         : `¿Eliminar “${genre.name}”?`;
     if (!window.confirm(message)) return;
     startTransition(async () => {

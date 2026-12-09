@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { countryFlag, countryName } from "@/lib/countries";
 import { ratingStars } from "@/lib/rating";
+import { AuthorAvatar } from "@/components/book/author-avatar";
 import { AuthorMap } from "@/components/stats/author-map";
 import { statCard as card } from "@/components/stats/card";
 import type { LibraryStats, MonthCount, NamedCount } from "@/lib/stats";
@@ -90,6 +91,7 @@ export function LibrarySummary({ stats }: { stats: LibraryStats }) {
           title="Autores más leídos"
           items={stats.topAuthors}
           empty="Aún no hay autores."
+          avatars
         />
         <MeterList
           title="Por año de lectura"
@@ -344,11 +346,14 @@ function MeterList({
   title,
   items,
   empty,
+  avatars = false,
   className = "",
 }: {
   title: string;
-  items: NamedCount[];
+  items: (NamedCount & { photo?: string | null })[];
   empty: string;
+  /** Pone delante de cada nombre la foto del autor, o sus iniciales. */
+  avatars?: boolean;
   className?: string;
 }) {
   const max = Math.max(1, ...items.map((i) => i.count));
@@ -358,16 +363,27 @@ function MeterList({
       {items.length === 0 ? (
         <p className="mt-4 text-sm text-stone-500">{empty}</p>
       ) : (
-        <ul className="mt-4 flex flex-col gap-3">
+        <ul className={`mt-4 flex flex-col ${avatars ? "gap-2.5" : "gap-3"}`}>
           {items.map((item) => (
             <li
               key={item.name}
               className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[minmax(0,12rem)_1fr_auto]"
             >
-              <span className="truncate" title={item.name}>
-                {item.name}
+              <span className="flex min-w-0 items-center gap-3">
+                {avatars && (
+                  // Las iniciales miden 0.7em: con text-base quedan a 11px en el círculo.
+                  <span className="text-base">
+                    <AuthorAvatar name={item.name} src={item.photo} className="size-8" />
+                  </span>
+                )}
+                <span className="truncate" title={item.name}>
+                  {item.name}
+                </span>
               </span>
-              <span className="order-last col-span-2 h-2.5 rounded-full bg-stone-100 sm:order-0 sm:col-span-1 dark:bg-stone-800">
+              {/* En celulares la barra va en su propia fila, alineada con el nombre. */}
+              <span
+                className={`order-last col-span-2 h-2.5 rounded-full bg-stone-100 sm:order-0 sm:col-span-1 dark:bg-stone-800 ${avatars ? "ml-11 sm:ml-0" : ""}`}
+              >
                 <span
                   className="block h-full rounded-full bg-emerald-600 dark:bg-emerald-500"
                   style={{ width: `${(item.count / max) * 100}%` }}

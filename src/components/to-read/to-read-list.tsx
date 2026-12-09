@@ -16,7 +16,7 @@ export function ToReadList({ books }: { books: Book[] }) {
     >
       {books.map((book) => {
         const facts = [
-          book.genre?.name,
+          book.genres.map((g) => g.name).join(", "),
           book.firstPublishYear && `Publicado en ${book.firstPublishYear}`,
           book.pages && `${book.pages.toLocaleString("es")} páginas`,
         ].filter(Boolean);
