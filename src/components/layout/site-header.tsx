@@ -136,7 +136,7 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-10 border-b border-stone-200 bg-stone-50/90 backdrop-blur dark:border-stone-800 dark:bg-stone-950/90">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-        <Link href="/" className="flex items-center gap-2 font-semibold">
+        <Link href="/" className="flex shrink-0 items-center gap-2 font-semibold whitespace-nowrap">
           <span aria-hidden className="text-xl">
             📚
           </span>
