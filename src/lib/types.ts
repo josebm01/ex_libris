@@ -65,8 +65,26 @@ export type BookInput = {
    * foto es del autor.
    */
   authorPhotos?: Record<string, string | null>;
+  /**
+   * Clave de Open Library de los autores elegidos de sus sugerencias, por
+   * nombre de autor. Un autor que no venga conserva la que tuviera.
+   */
+  authorOlKeys?: Record<string, string>;
   /** Ids de géneros del usuario; vacío para ninguno. */
   genreIds: number[];
   /** Una portada nueva como data URL, null para quitarla, undefined para conservarla. */
   coverImage?: string | null;
+};
+
+/** Un autor sugerido por Open Library en el campo de autores. */
+export type OpenLibraryAuthor = {
+  /** Su clave en Open Library, como "OL27363A". */
+  key: string;
+  /** El nombre, en alfabeto latino si Open Library lo tiene así. */
+  name: string;
+  /** Su obra más conocida, para distinguirlo de otros con el mismo nombre. */
+  topWork: string | null;
+  workCount: number;
+  /** "1927–2014", "1980" o null. */
+  years: string | null;
 };

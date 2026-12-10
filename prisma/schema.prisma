@@ -110,6 +110,9 @@ model Author {
   /// Foto subida por el usuario (ya recortada y reducida en el navegador). Se sirve en /author/photo?key=….
   photo     Bytes?
   photoType String?  @map("photo_type")
+  /// Clave del autor en Open Library ("OL27363A"), si se eligió de sus
+  /// sugerencias. Null para los escritos a mano o los que no están ahí.
+  olKey     String?  @map("ol_key")
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@id([userId, key])

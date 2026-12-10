@@ -13,3 +13,8 @@ export function authorKey(name: string): string {
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
 }
+
+/** Si es una clave de autor de Open Library, como "OL27363A". */
+export function isOpenLibraryKey(value: unknown): value is string {
+  return typeof value === "string" && /^OL\d{1,12}A$/.test(value);
+}

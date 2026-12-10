@@ -119,6 +119,10 @@ function BookFormFields({
   const [photos, setPhotos] = useState<Record<string, string | null>>(authorPhotos);
   // Solo las fotos que cambian: data URL nueva o null para quitarla.
   const [photoChanges, setPhotoChanges] = useState<Record<string, string | null>>({});
+  // Clave de Open Library por clave de autor, de los autores elegidos de sus sugerencias.
+  const [olKeys, setOlKeys] = useState<Record<string, string>>({});
+  // País que sugirió Wikidata por clave de autor, para decir de dónde salió.
+  const [suggestedCountries, setSuggestedCountries] = useState<Record<string, string>>({});
   const [rating, setRating] = useState(book?.rating ?? null);
   const [status, setStatus] = useState<ReadingStatus>(book?.status ?? initialStatus);
   const [startedOn, setStartedOn] = useState<PartialDate | null>(
@@ -144,6 +148,28 @@ function BookFormFields({
     if (next === "read" && !finishedOn && book && book.status !== "read") {
       setFinishedOn({ year: currentYear, month: null, day: null });
     }
+  }
+
+  /** Al elegir autores de Open Library, pide el país de los que no tienen. */
+  function handleOpenLibraryKeys(next: Record<string, string>) {
+    for (const [key, olKey] of Object.entries(next)) {
+      if (olKeys[key] !== olKey && !(key in countries)) suggestCountry(key, olKey);
+    }
+    setOlKeys(next);
+  }
+
+  async function suggestCountry(key: string, olKey: string) {
+    let country: string | null = null;
+    try {
+      const res = await fetch(`/api/authors/country?${new URLSearchParams({ key: olKey })}`);
+      if (res.ok) ({ country } = await res.json());
+    } catch {
+      // Sin sugerencia: el país se elige a mano.
+    }
+    if (!country) return;
+    // Solo si sigue sin país: no pisa uno elegido (o quitado) mientras llegaba.
+    setCountries((c) => (key in c ? c : { ...c, [key]: country }));
+    setSuggestedCountries((s) => ({ ...s, [key]: country }));
   }
 
   async function handleCoverChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -186,6 +212,11 @@ function BookFormFields({
         bookAuthors
           .filter((a) => authorKey(a) in photoChanges)
           .map((a) => [a, photoChanges[authorKey(a)]]),
+      ),
+      authorOlKeys: Object.fromEntries(
+        bookAuthors
+          .filter((a) => authorKey(a) in olKeys)
+          .map((a) => [a, olKeys[authorKey(a)]]),
       ),
       // Lo que está por leer no se califica ni tiene fechas.
       rating: status === "want" ? null : positiveInt(data.get("rating")),
@@ -283,6 +314,7 @@ function BookFormFields({
             suggestions={authors}
             defaultValue={book?.authors}
             onChange={setSelectedAuthors}
+            onOpenLibraryKeysChange={handleOpenLibraryKeys}
           />
           {selectedAuthors.length > 0 && (
             <div className="mt-3 flex flex-col gap-2">
@@ -305,10 +337,15 @@ function BookFormFields({
                     />
                     <label
                       htmlFor={`country-${i}`}
-                      className="truncate text-sm text-stone-600 dark:text-stone-400"
+                      className="min-w-0 text-sm text-stone-600 dark:text-stone-400"
                       title={author}
                     >
-                      País de {author}
+                      <span className="block truncate">País de {author}</span>
+                      {countries[key] && countries[key] === suggestedCountries[key] && (
+                        <span className="block text-xs text-stone-500">
+                          Sugerido por Wikidata; puedes cambiarlo
+                        </span>
+                      )}
                     </label>
                     <CountryInput
                       id={`country-${i}`}

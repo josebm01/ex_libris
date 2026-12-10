@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { requireUser } from "./auth";
-import { authorKey, cleanAuthor } from "./authors";
+import { authorKey, cleanAuthor, isOpenLibraryKey } from "./authors";
 import { isBookId } from "./book-id";
 import { isCountryCode } from "./countries";
 import { prisma } from "./prisma";
@@ -150,6 +150,23 @@ function authorCountries(value: unknown, names: string[]) {
   return names.flatMap((name) => {
     const key = authorKey(name);
     return sent.has(key) ? [{ key, name, country: sent.get(key)! }] : [];
+  });
+}
+
+/**
+ * Las claves de Open Library enviadas para los autores del libro, por clave de
+ * autor. Se ignoran las que no tienen forma de clave y las de otros autores.
+ */
+function authorOlKeys(value: unknown, names: string[]) {
+  const sent = new Map<string, string>();
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    for (const [name, olKey] of Object.entries(value)) {
+      if (isOpenLibraryKey(olKey)) sent.set(authorKey(name), olKey);
+    }
+  }
+  return names.flatMap((name) => {
+    const key = authorKey(name);
+    return sent.has(key) ? [{ key, name, olKey: sent.get(key)! }] : [];
   });
 }
 
@@ -418,11 +435,18 @@ export async function saveBook(
 
   }
 
-  // El país y la foto son del autor, compartidos por todos los libros del usuario.
-  // Por clave de autor: solo lo que cambia (un autor sin cambios no se toca).
-  const changes = new Map<string, { name: string; country?: string | null } & Partial<AuthorPhoto>>();
+  // El país, la foto y la clave de Open Library son del autor, compartidos por
+  // todos los libros del usuario. Por clave de autor: solo lo que cambia (un
+  // autor sin cambios no se toca).
+  const changes = new Map<
+    string,
+    { name: string; country?: string | null; olKey?: string } & Partial<AuthorPhoto>
+  >();
   for (const { key, name, country } of authorCountries(input.authorCountries, bookAuthors)) {
     changes.set(key, { name, country });
+  }
+  for (const { key, name, olKey } of authorOlKeys(input.authorOlKeys, bookAuthors)) {
+    changes.set(key, { ...changes.get(key), name, olKey });
   }
   for (const [key, photo] of photos) {
     const name = bookAuthors.find((a) => authorKey(a) === key)!;
