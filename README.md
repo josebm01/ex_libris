@@ -26,7 +26,30 @@ npx prisma migrate deploy     # crea las tablas
 npm run dev
 ```
 
-Abre http://localhost:3000. Las variables van en `.env` (ver `.env.example`).
+Abre http://localhost:3000.
+
+### Variables de entorno
+
+Van en tres archivos, todos fuera de git (detalle en `.env.example`). Next y `prisma.config.ts` eligen el de cada entorno según `NODE_ENV`, y ese tiene prioridad sobre `.env`:
+
+| Archivo | Cuándo se usa | Contenido |
+|---|---|---|
+| `.env` | Siempre | Lo compartido: cliente de Google, `OWNER_EMAIL`, `ALLOWED_EMAILS`. |
+| `.env.development.local` | `npm run dev`, `npm run db:migrate` | Postgres de Docker, secreto y URL del login en localhost. |
+| `.env.production.local` | `npm run build`, `npm start`, `npm run db:deploy` | Base de Neon (rama `production`), secreto propio y URL pública. |
+
+## Producción (Neon)
+
+La base de producción es el proyecto de Neon `ex_libris` (`blue-base-28454962`), rama `production`. El repo está enlazado con `neon init` (archivo `.neon`, fuera de git). La app usa `DATABASE_URL` (con pooler) y Prisma migra con `DATABASE_URL_UNPOOLED` (conexión directa), porque el pooler de Neon no sirve para migraciones.
+
+```bash
+neon env pull --branch production --file .env.production.local   # rellena o renueva las variables de Neon
+npm run db:deploy                                                 # aplica las migraciones en Neon
+```
+
+Ojo: `neon env pull` sin `--file` escribe en `.env`. En desarrollo no pasa nada (`.env.development.local` define las dos URLs de base de datos y tiene prioridad), pero conviene no dejarlas ahí.
+
+Donde despliegues la app no se leen estos archivos: copia allí las variables de `.env` y `.env.production.local`, con `BETTER_AUTH_URL` igual a la URL pública.
 
 ### Login con Google
 

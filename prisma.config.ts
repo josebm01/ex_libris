@@ -13,6 +13,8 @@ export default defineConfig({
     path: "prisma/migrations",
   },
   datasource: {
-    url: env("DATABASE_URL"),
+    // El CLI (migraciones) necesita conexión directa: en Neon el pooler va en
+    // modo transacción. Sin DATABASE_URL_UNPOOLED (Docker local) usa la normal.
+    url: process.env.DATABASE_URL_UNPOOLED || env("DATABASE_URL"),
   },
 });
